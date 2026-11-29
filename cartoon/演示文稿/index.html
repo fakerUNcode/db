@@ -1,0 +1,3205 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="数据库缓冲池页面置换机制可视化：LRU 与 LFU 双引擎交互动画仿真、同屏竞技对比与工业级评估矩阵。">
+  <title>缓冲区页面置换机制：LRU 与 LFU 深度解析与交互仿真平台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Crect x='13' y='19' width='38' height='10' rx='5' fill='white' opacity='0.95'/%3E%3Crect x='13' y='35' width='24' height='10' rx='5' fill='white' opacity='0.6'/%3E%3C/svg%3E">
+  <style>
+    /* ==========================================================================
+       设计系统：光学厚磨砂亚克力与定向摄影棚光影 (Optical Acrylic & Studio Lighting)
+       物理突破：
+       1. 材质微粒：SVG 程序化磨砂噪点叠层，彻底消除扁平数字塑料感；
+       2. 定向光源：135° 左上顶光，形成不对称高光倒角、环境遮蔽底边与底部焦散投影；
+       3. 虚实掩映：背景深层空间放置巨型出血字体、内存坐标栅格与背光剪影，透过磨砂玻璃若隐若现；
+       4. 重量分化：侧边栏(厚重石英基座)、槽位(实体亚克力晶砖)、导轨(铣削内凹槽)、按键(微动开关)。
+       ========================================================================== */
+
+    :root {
+      /* 浅色光学磨砂亚克力色盘 */
+      --bg-page: #e8eef5;
+      --bg-grid-line: rgba(15, 23, 42, 0.045);
+      --bg-watermark: rgba(15, 23, 42, 0.042);
+
+      --glass-surface: rgba(255, 255, 255, 0.54);
+      --glass-surface-elevated: rgba(255, 255, 255, 0.78);
+      --glass-surface-subtle: rgba(255, 255, 255, 0.36);
+      --glass-slab-heavy: rgba(248, 250, 252, 0.68);
+      --glass-recessed: rgba(216, 226, 238, 0.55);
+
+      /* 135° 左上定向光源：左上受光高光，右下环境遮蔽 */
+      --glass-rim-top: rgba(255, 255, 255, 0.96);
+      --glass-rim-left: rgba(255, 255, 255, 0.82);
+      --glass-rim-right: rgba(15, 23, 42, 0.08);
+      --glass-rim-bottom: rgba(15, 23, 42, 0.14);
+      --glass-border: rgba(255, 255, 255, 0.78);
+      --glass-border-subtle: rgba(15, 23, 42, 0.08);
+      --glass-specular: rgba(255, 255, 255, 0.98);
+
+      /* 亚克力厚度内折射阴影 */
+      --glass-inner-shadow:
+        inset 1.5px 2px 2px 0 rgba(255, 255, 255, 0.92),
+        inset -1.5px -2px 3px 0 rgba(15, 23, 42, 0.06),
+        inset 0 0 28px rgba(255, 255, 255, 0.18);
+
+      /* 铣削凹槽内阴影 (负深度) */
+      --recess-inner-shadow:
+        inset 2px 4px 10px rgba(15, 23, 42, 0.11),
+        inset -1px -2px 4px rgba(255, 255, 255, 0.75);
+
+      --text-main: #0f172a;
+      --text-sub: #334155;
+      --text-muted: #64748b;
+      --text-white: #ffffff;
+
+      --blue-main: #2563eb;
+      --blue-glass: rgba(37, 99, 235, 0.13);
+      --blue-glow: rgba(37, 99, 235, 0.28);
+      --blue-border: rgba(37, 99, 235, 0.40);
+
+      --emerald-main: #059669;
+      --emerald-glass: rgba(5, 150, 105, 0.13);
+      --emerald-glow: rgba(5, 150, 105, 0.28);
+      --emerald-border: rgba(5, 150, 105, 0.40);
+
+      --rose-main: #e11d48;
+      --rose-glass: rgba(225, 29, 72, 0.12);
+      --amber-main: #d97706;
+      --amber-glass: rgba(217, 119, 6, 0.15);
+
+      /* 定向落影与焦散折射 (向右下投射) */
+      --shadow-liquid-soft:
+        10px 16px 36px -10px rgba(15, 23, 42, 0.11),
+        4px 6px 12px -4px rgba(15, 23, 42, 0.05),
+        8px 14px 28px -6px rgba(37, 99, 235, 0.06);
+      --shadow-liquid-card:
+        14px 22px 48px -10px rgba(15, 23, 42, 0.12),
+        4px 8px 16px -4px rgba(15, 23, 42, 0.06),
+        10px 18px 34px -6px rgba(37, 99, 235, 0.07);
+      --shadow-liquid-float:
+        20px 30px 64px -10px rgba(15, 23, 42, 0.18),
+        6px 10px 22px -4px rgba(15, 23, 42, 0.08),
+        12px 20px 40px -6px rgba(37, 99, 235, 0.10);
+
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-xl: 28px;
+      --radius-pill: 9999px;
+
+      --font-main: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "Hiragino Sans GB", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", Menlo, monospace;
+      --ease-liquid: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      /* 程序化磨砂微粒噪点 SVG */
+      --noise-pattern: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+    }
+
+    [data-theme="dark"] {
+      /* 深色烟熏黑曜石亚克力色盘 */
+      --bg-page: #05080f;
+      --bg-grid-line: rgba(148, 163, 184, 0.055);
+      --bg-watermark: rgba(148, 163, 184, 0.045);
+
+      --glass-surface: rgba(15, 23, 38, 0.58);
+      --glass-surface-elevated: rgba(24, 36, 58, 0.76);
+      --glass-surface-subtle: rgba(10, 16, 28, 0.46);
+      --glass-slab-heavy: rgba(12, 19, 32, 0.74);
+      --glass-recessed: rgba(4, 7, 14, 0.65);
+
+      /* 135° 左上冷光倒角，右下深黑遮蔽 */
+      --glass-rim-top: rgba(255, 255, 255, 0.30);
+      --glass-rim-left: rgba(255, 255, 255, 0.19);
+      --glass-rim-right: rgba(0, 0, 0, 0.48);
+      --glass-rim-bottom: rgba(0, 0, 0, 0.75);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-border-subtle: rgba(255, 255, 255, 0.08);
+      --glass-specular: rgba(255, 255, 255, 0.36);
+
+      --glass-inner-shadow:
+        inset 1.5px 2px 2px 0 rgba(255, 255, 255, 0.22),
+        inset -1.5px -2px 3px 0 rgba(0, 0, 0, 0.60),
+        inset 0 0 28px rgba(59, 130, 246, 0.09);
+
+      --recess-inner-shadow:
+        inset 2px 4px 12px rgba(0, 0, 0, 0.75),
+        inset -1px -1px 2px rgba(255, 255, 255, 0.08);
+
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --text-muted: #64748b;
+      --text-white: #ffffff;
+
+      --blue-main: #3b82f6;
+      --blue-glass: rgba(59, 130, 246, 0.18);
+      --blue-glow: rgba(59, 130, 246, 0.40);
+      --blue-border: rgba(59, 130, 246, 0.48);
+
+      --emerald-main: #10b981;
+      --emerald-glass: rgba(16, 185, 129, 0.18);
+      --emerald-glow: rgba(16, 185, 129, 0.40);
+      --emerald-border: rgba(16, 185, 129, 0.48);
+
+      --rose-main: #f43f5e;
+      --rose-glass: rgba(244, 63, 94, 0.18);
+      --amber-main: #f59e0b;
+      --amber-glass: rgba(245, 158, 11, 0.18);
+
+      --shadow-liquid-soft:
+        12px 18px 42px -10px rgba(0, 0, 0, 0.65),
+        4px 6px 14px -4px rgba(0, 0, 0, 0.50),
+        8px 14px 30px -6px rgba(59, 130, 246, 0.12);
+      --shadow-liquid-card:
+        16px 26px 56px -10px rgba(0, 0, 0, 0.72),
+        6px 10px 18px -4px rgba(0, 0, 0, 0.55),
+        10px 18px 36px -6px rgba(59, 130, 246, 0.14);
+      --shadow-liquid-float:
+        24px 36px 76px -10px rgba(0, 0, 0, 0.86),
+        8px 14px 26px -4px rgba(0, 0, 0, 0.65),
+        14px 22px 42px -6px rgba(59, 130, 246, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: var(--font-main);
+      line-height: 1.65;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: row;
+      transition: background-color 0.45s var(--ease-liquid), color 0.45s var(--ease-liquid);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ==========================================================================
+       深层空间背板：坐标栅格、出血巨型字标与背光透射剪影 (Depth Plane)
+       目的：让磨砂玻璃卡片背后真正有结构、有层次、有光影透射
+       ========================================================================== */
+    .depth-plane {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+      background-image:
+        linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+
+    /* 物理磨砂质感微粒噪点覆盖层 */
+    .frosted-grain-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      background-image: var(--noise-pattern);
+      opacity: 0.72;
+      mix-blend-mode: overlay;
+    }
+
+    /* 巨型出血工程字标：故意溢出画布边界，被前景磨砂玻璃局部遮挡与折射 */
+    .depth-watermark {
+      position: absolute;
+      font-family: var(--font-mono);
+      font-weight: 900;
+      color: var(--bg-watermark);
+      letter-spacing: -0.05em;
+      line-height: 0.88;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .depth-watermark-top {
+      top: -3.5vw;
+      right: -4vw;
+      font-size: 13vw;
+      transform: rotate(-2deg);
+    }
+
+    .depth-watermark-bottom {
+      bottom: -3vw;
+      left: 14vw;
+      font-size: 11vw;
+      transform: rotate(1.5deg);
+    }
+
+    /* 右侧内存地址标尺刻线 */
+    .depth-ruler-rail {
+      position: absolute;
+      right: 14px;
+      top: 12vh;
+      bottom: 12vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      opacity: 0.28;
+      letter-spacing: 0.08em;
+      writing-mode: vertical-rl;
+    }
+
+    /* 背后若隐若现的透光人影/光柱剪影 (Backlight Silhouettes) */
+    .backlight-silhouette {
+      position: absolute;
+      border-radius: 48% 52% 45% 55% / 60% 42% 58% 40%;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .backlight-silhouette-1 {
+      top: 6%;
+      left: 22%;
+      width: 34vw;
+      height: 52vh;
+      background: radial-gradient(ellipse at 45% 35%, rgba(37, 99, 235, 0.24) 0%, rgba(59, 130, 246, 0.12) 45%, transparent 72%);
+      filter: blur(55px);
+      animation: silhouetteBreath1 18s infinite alternate ease-in-out;
+    }
+
+    .backlight-silhouette-2 {
+      bottom: 4%;
+      right: 12%;
+      width: 38vw;
+      height: 48vh;
+      background: radial-gradient(ellipse at 55% 50%, rgba(5, 150, 105, 0.20) 0%, rgba(16, 185, 129, 0.09) 48%, transparent 74%);
+      filter: blur(65px);
+      animation: silhouetteBreath2 22s infinite alternate-reverse ease-in-out;
+    }
+
+    .backlight-silhouette-3 {
+      top: 34%;
+      left: 52%;
+      width: 24vw;
+      height: 42vh;
+      background: radial-gradient(ellipse at 50% 45%, rgba(217, 119, 6, 0.13) 0%, rgba(168, 85, 247, 0.08) 50%, transparent 75%);
+      filter: blur(50px);
+      animation: silhouetteBreath3 25s infinite alternate ease-in-out;
+    }
+
+    [data-theme="dark"] .backlight-silhouette-1 {
+      background: radial-gradient(ellipse at 45% 35%, rgba(59, 130, 246, 0.30) 0%, rgba(37, 99, 235, 0.14) 48%, transparent 74%);
+    }
+    [data-theme="dark"] .backlight-silhouette-2 {
+      background: radial-gradient(ellipse at 55% 50%, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.10) 50%, transparent 75%);
+    }
+    [data-theme="dark"] .backlight-silhouette-3 {
+      background: radial-gradient(ellipse at 50% 45%, rgba(245, 158, 11, 0.15) 0%, rgba(139, 92, 246, 0.11) 50%, transparent 75%);
+    }
+
+    @keyframes silhouetteBreath1 {
+      0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+      50% { transform: translate3d(3vw, 2vh, 0) scale(1.06) rotate(4deg); }
+      100% { transform: translate3d(-2vw, -2vh, 0) scale(0.96) rotate(-3deg); }
+    }
+    @keyframes silhouetteBreath2 {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(-3vw, -3vh, 0) scale(1.08); }
+      100% { transform: translate3d(2vw, 2vh, 0) scale(0.94); }
+    }
+    @keyframes silhouetteBreath3 {
+      0% { transform: translate3d(0, 0, 0) scale(0.95); }
+      50% { transform: translate3d(-2vw, 3vh, 0) scale(1.05); }
+      100% { transform: translate3d(3vw, -2vh, 0) scale(1); }
+    }
+
+    @keyframes liquidSheenStream {
+      0% { transform: translate3d(-180%, -50%, 0) rotate(28deg); opacity: 0; }
+      15% { opacity: 0.55; }
+      35% { transform: translate3d(240%, -50%, 0) rotate(28deg); opacity: 0; }
+      100% { transform: translate3d(240%, -50%, 0) rotate(28deg); opacity: 0; }
+    }
+
+    /* ==========================================================================
+       左侧悬浮导航：12mm 厚重磨砂石英基座 (Monolithic Frosted Quartz Dock)
+       ========================================================================== */
+    aside.floating-sidebar {
+      position: fixed;
+      left: 28px;
+      top: 32px;
+      bottom: 32px;
+      width: 232px;
+      background: var(--glass-slab-heavy);
+      background-image: var(--noise-pattern);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 2px solid var(--glass-rim-bottom);
+      border-radius: var(--radius-xl);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-liquid-float), var(--glass-inner-shadow);
+      backdrop-filter: blur(42px) saturate(190%);
+      -webkit-backdrop-filter: blur(42px) saturate(190%);
+      z-index: 100;
+      transition: all 0.35s var(--ease-spring);
+    }
+
+    .nav-brand-header {
+      padding: 0 8px 18px 8px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+      margin-bottom: 16px;
+    }
+
+    .nav-brand-title {
+      font-size: 16.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text-main);
+    }
+
+    .nav-brand-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .nav-tree {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      padding: 9px 12px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.25s var(--ease-spring);
+    }
+
+    .nav-group-title:hover {
+      background: var(--glass-surface-elevated);
+      transform: translateX(2px) scale(1.01);
+      box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.06);
+    }
+
+    .nav-group-title.active-group {
+      color: var(--blue-main);
+      font-weight: 800;
+    }
+
+    .nav-sub-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 14px;
+      margin-left: 10px;
+      border-left: 2px solid var(--glass-border-subtle);
+    }
+
+    .nav-sub-item {
+      font-size: 14.5px;
+      color: var(--text-sub);
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: all 0.25s var(--ease-spring);
+      display: block;
+    }
+
+    .nav-sub-item:hover {
+      color: var(--text-main);
+      background: var(--glass-surface-elevated);
+      transform: translateX(2px) scale(1.02);
+      box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .nav-sub-item.active-sub {
+      color: var(--blue-main);
+      background: var(--blue-glass);
+      border-top: 1px solid var(--blue-border);
+      border-left: 1px solid var(--blue-border);
+      border-right: 1px solid rgba(37, 99, 235, 0.15);
+      border-bottom: 1px solid rgba(37, 99, 235, 0.22);
+      font-weight: 700;
+      box-shadow: 2px 4px 10px var(--blue-glow), inset 0 1px 1px rgba(255,255,255,0.45);
+    }
+
+    .nav-footer {
+      border-top: 1px solid var(--glass-border-subtle);
+      padding-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .theme-pill-btn {
+      background: var(--glass-surface-elevated);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      color: var(--text-sub);
+      font-size: 14.5px;
+      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      justify-content: center;
+      transition: all 0.26s var(--ease-spring);
+      box-shadow: 3px 5px 12px rgba(0, 0, 0, 0.07), var(--glass-inner-shadow);
+      font-family: inherit;
+    }
+
+    .theme-pill-btn:hover {
+      color: var(--text-main);
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 5px 9px 22px rgba(0, 0, 0, 0.11), var(--glass-inner-shadow);
+    }
+
+    .theme-pill-btn:active {
+      transform: translateY(1.5px) scale(0.97);
+      box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.08), var(--recess-inner-shadow);
+    }
+
+    /* 主视口布局：充分呼吸留白 */
+    .app-main {
+      flex: 1;
+      margin-left: 292px;
+      padding: 40px 52px 88px 32px;
+      max-width: 1440px;
+      width: calc(100% - 292px);
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      position: relative;
+      z-index: 10;
+    }
+
+    @media (max-width: 980px) {
+      aside.floating-sidebar {
+        position: relative;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 100%;
+        margin-bottom: 20px;
+        border-radius: var(--radius-lg);
+      }
+      .app-main {
+        margin-left: 0;
+        width: 100%;
+        padding: 20px;
+      }
+      body { flex-direction: column; }
+    }
+
+    /* 顶部二级分化切换器 */
+    .view-header-strip {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      padding-bottom: 4px;
+    }
+
+    .view-title-wrap h1 {
+      font-size: 29.5px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-main);
+    }
+
+    .view-title-wrap p {
+      font-size: 15.5px;
+      color: var(--text-sub);
+      margin-top: 5px;
+    }
+
+    .subtab-segmented-control {
+      background: var(--glass-recessed);
+      border-top: 1px solid var(--glass-rim-bottom);
+      border-left: 1px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1px solid var(--glass-rim-top);
+      padding: 5px;
+      border-radius: var(--radius-pill);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: var(--recess-inner-shadow);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+    }
+
+    .segmented-pill {
+      background: transparent;
+      border: none;
+      padding: 8px 22px;
+      border-radius: var(--radius-pill);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.28s var(--ease-spring);
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    .segmented-pill:hover {
+      color: var(--text-main);
+      transform: scale(1.04);
+    }
+
+    .segmented-pill.active {
+      background: var(--glass-surface-elevated);
+      color: var(--text-main);
+      border-top: 1px solid var(--glass-rim-top);
+      border-left: 1px solid var(--glass-rim-left);
+      box-shadow: 3px 5px 14px rgba(0, 0, 0, 0.10), var(--glass-inner-shadow);
+      transform: scale(1.02);
+    }
+
+    .segmented-pill:active {
+      transform: scale(0.96);
+    }
+
+    /* 容器显隐控制 */
+    .tab-content-panel {
+      display: none;
+      flex-direction: column;
+      gap: 28px;
+      animation: liquidPanelReveal 0.38s var(--ease-liquid);
+    }
+
+    .tab-content-panel.active-panel {
+      display: flex;
+    }
+
+    @keyframes liquidPanelReveal {
+      from { opacity: 0; transform: translateY(12px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ==========================================================================
+       磨砂玻璃面板基类：非对称 135° 定向高光 + 磨砂噪点 + 焦散投影
+       ========================================================================== */
+    .article-card, .engine-deck, .sim-action-bar, .gauge-card {
+      background: var(--glass-surface);
+      background-image: var(--noise-pattern);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      box-shadow: var(--shadow-liquid-card), var(--glass-inner-shadow);
+      backdrop-filter: blur(40px) saturate(195%);
+      -webkit-backdrop-filter: blur(40px) saturate(195%);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.35s var(--ease-spring), box-shadow 0.35s ease, border-color 0.3s ease;
+    }
+
+    .article-card:hover, .engine-deck:hover, .gauge-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-liquid-float), var(--glass-inner-shadow);
+    }
+
+    /* 边缘棱镜色散高光条 (定向 135° 顶部斜射光) */
+    .article-card::before, .engine-deck::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(96, 165, 250, 0.55) 25%,
+        var(--glass-specular) 50%,
+        rgba(52, 211, 153, 0.55) 75%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      background-size: 220% 100%;
+      animation: deckRimFlow 7s linear infinite;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* 液态流曳光束 (穿过磨砂玻璃的微弱折射光斑) */
+    .article-card::after, .engine-deck::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 55%;
+      height: 250%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.04) 35%,
+        rgba(255, 255, 255, 0.16) 50%,
+        rgba(255, 255, 255, 0.04) 65%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      pointer-events: none;
+      transform: translate3d(-180%, -50%, 0) rotate(28deg);
+      animation: liquidSheenStream 12s infinite cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 1;
+    }
+
+    [data-theme="dark"] .article-card::after,
+    [data-theme="dark"] .engine-deck::after {
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(147, 197, 253, 0.03) 35%,
+        rgba(255, 255, 255, 0.12) 50%,
+        rgba(147, 197, 253, 0.03) 65%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+
+    /* ==========================================================================
+       学术介绍版面样式 (Editorial Matte Vellum Glass)
+       ========================================================================== */
+    .article-card {
+      border-radius: var(--radius-xl);
+      padding: 42px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .article-hero-heading {
+      border-bottom: 1px solid var(--glass-border-subtle);
+      padding-bottom: 22px;
+    }
+
+    .article-hero-heading h2 {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .article-hero-heading p {
+      font-size: 16px;
+      color: var(--text-sub);
+      margin-top: 6px;
+    }
+
+    .article-grid-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 38px;
+    }
+
+    @media (max-width: 900px) {
+      .article-grid-two { grid-template-columns: 1fr; }
+    }
+
+    .prose-column {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      font-size: 16px;
+      color: var(--text-sub);
+      line-height: 1.82;
+    }
+
+    .prose-column strong {
+      color: var(--text-main);
+      font-weight: 700;
+    }
+
+    .callout-pill-box {
+      background: var(--glass-surface-subtle);
+      border-top: 1px solid var(--glass-rim-top);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1px solid var(--glass-rim-bottom);
+      border-left: 4px solid var(--blue-main);
+      border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+      padding: 20px 24px;
+      font-size: 15px;
+      color: var(--text-main);
+      line-height: 1.75;
+      box-shadow: 6px 10px 24px -6px rgba(15, 23, 42, 0.08), var(--glass-inner-shadow);
+      transition: all 0.3s var(--ease-spring);
+    }
+
+    .callout-pill-box:hover {
+      transform: translateX(4px);
+      background: var(--glass-surface-elevated);
+      box-shadow: 10px 14px 28px -6px rgba(15, 23, 42, 0.11), var(--glass-inner-shadow);
+    }
+
+    .callout-pill-box.emerald {
+      border-left-color: var(--emerald-main);
+    }
+
+    /* 物理微动按键：大尺寸主按钮 */
+    .btn-launch-demo {
+      align-self: flex-start;
+      background: linear-gradient(145deg, #3b82f6, var(--blue-main) 55%, #1d4ed8);
+      color: white;
+      border-top: 1.5px solid rgba(255, 255, 255, 0.55);
+      border-left: 1.5px solid rgba(255, 255, 255, 0.40);
+      border-right: 1px solid rgba(0, 0, 0, 0.18);
+      border-bottom: 2px solid rgba(0, 0, 0, 0.28);
+      padding: 13px 28px;
+      border-radius: var(--radius-pill);
+      font-size: 15.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.26s var(--ease-spring);
+      box-shadow: 6px 12px 26px -4px var(--blue-glow), inset 0 1px 2px rgba(255,255,255,0.45);
+      font-family: inherit;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-launch-demo::after {
+      content: "";
+      position: absolute;
+      top: -50%;
+      left: 0;
+      width: 50%;
+      height: 200%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.32) 50%, rgba(255,255,255,0) 100%);
+      transform: translate3d(-150%, 0, 0) rotate(25deg);
+      pointer-events: none;
+      animation: liquidSheenStream 6s infinite ease-in-out;
+    }
+
+    .btn-launch-demo:hover {
+      transform: translateY(-2.5px) scale(1.04);
+      box-shadow: 10px 18px 34px -4px var(--blue-glow), inset 0 1px 2px rgba(255,255,255,0.55);
+    }
+
+    .btn-launch-demo:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 2px 4px 10px -2px var(--blue-glow), inset 0 2px 4px rgba(0,0,0,0.25);
+    }
+
+    /* ==========================================================================
+       动画推演控制台：实体控制栏与物理微动开关
+       ========================================================================== */
+    .sim-action-bar {
+      border-radius: var(--radius-lg);
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .sim-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .speed-control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .speed-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      letter-spacing: 0.04em;
+    }
+
+    .speed-pill-box {
+      background: var(--glass-recessed);
+      border-top: 1px solid var(--glass-rim-bottom);
+      border-left: 1px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1px solid var(--glass-rim-top);
+      border-radius: var(--radius-pill);
+      padding: 3px 4px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      box-shadow: var(--recess-inner-shadow);
+    }
+
+    .speed-pill {
+      background: transparent;
+      border: none;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.22s var(--ease-spring);
+    }
+
+    .speed-pill:hover {
+      color: var(--text-main);
+      transform: scale(1.06);
+    }
+
+    .speed-pill.active {
+      background: var(--blue-main);
+      color: #ffffff;
+      box-shadow: 2px 3px 8px var(--blue-glow), inset 0 1px 1px rgba(255,255,255,0.45);
+      transform: scale(1.02);
+    }
+
+    .btn-pill-action {
+      background: linear-gradient(145deg, #3b82f6, var(--blue-main) 55%, #1d4ed8);
+      color: white;
+      border-top: 1.5px solid rgba(255, 255, 255, 0.55);
+      border-left: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-right: 1px solid rgba(0, 0, 0, 0.18);
+      border-bottom: 2px solid rgba(0, 0, 0, 0.28);
+      padding: 9px 22px;
+      border-radius: var(--radius-pill);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.24s var(--ease-spring);
+      box-shadow: 4px 8px 18px -2px var(--blue-glow), inset 0 1px 1.5px rgba(255,255,255,0.45);
+      font-family: inherit;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-pill-action::after {
+      content: "";
+      position: absolute;
+      top: -50%;
+      left: 0;
+      width: 50%;
+      height: 200%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.32) 50%, rgba(255,255,255,0) 100%);
+      transform: translate3d(-150%, 0, 0) rotate(25deg);
+      pointer-events: none;
+      animation: liquidSheenStream 6s infinite ease-in-out;
+    }
+
+    .btn-pill-action:hover {
+      transform: translateY(-2px) scale(1.04);
+      box-shadow: 6px 12px 26px var(--blue-glow), inset 0 1px 1.5px rgba(255,255,255,0.55);
+    }
+
+    .btn-pill-action:active {
+      transform: translateY(2px) scale(0.96);
+      box-shadow: 1px 2px 6px var(--blue-glow), inset 0 2px 4px rgba(0,0,0,0.28);
+    }
+
+    .btn-pill-subtle {
+      background: var(--glass-surface-elevated);
+      color: var(--text-main);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      padding: 8px 18px;
+      border-radius: var(--radius-pill);
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.22s var(--ease-spring);
+      box-shadow: 3px 5px 12px rgba(0, 0, 0, 0.07), var(--glass-inner-shadow);
+      font-family: inherit;
+    }
+
+    .btn-pill-subtle:hover {
+      background: var(--glass-surface);
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 5px 9px 18px rgba(0, 0, 0, 0.11), var(--glass-inner-shadow);
+    }
+
+    .btn-pill-subtle:active {
+      transform: translateY(1.5px) scale(0.96);
+      box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.08), var(--recess-inner-shadow);
+    }
+
+    .sim-input-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 240px;
+      max-width: 380px;
+    }
+
+    .sim-input-box input {
+      flex: 1;
+      background: var(--glass-recessed);
+      border-top: 1px solid var(--glass-rim-bottom);
+      border-left: 1px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1px solid var(--glass-rim-top);
+      color: var(--text-main);
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      font-size: 14.5px;
+      font-family: var(--font-mono);
+      outline: none;
+      box-shadow: var(--recess-inner-shadow);
+      transition: all 0.25s var(--ease-spring);
+    }
+
+    .sim-input-box input:focus {
+      border-color: var(--blue-main);
+      box-shadow: 0 0 0 3px var(--blue-glow), var(--recess-inner-shadow);
+      transform: scale(1.015);
+    }
+
+    .step-badge {
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--glass-surface-elevated);
+      border-top: 1px solid var(--glass-rim-top);
+      border-left: 1px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1px solid var(--glass-rim-bottom);
+      padding: 5px 13px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      box-shadow: 2px 3px 8px rgba(0,0,0,0.06), var(--glass-inner-shadow);
+      transition: all 0.2s;
+      align-self: center;
+      margin-left: 2px;
+    }
+
+    .step-badge.anim-badge-pop {
+      animation: badgePop 0.35s var(--ease-spring);
+    }
+    @keyframes badgePop {
+      0% { transform: scale(0.85); }
+      50% { transform: scale(1.12); border-color: var(--blue-main); color: var(--blue-main); }
+      100% { transform: scale(1); }
+    }
+
+    /* ==========================================================================
+       铣削精密导轨与悬浮滑块 (Milled Console Track & Polished Acrylic Pucks)
+       物理分化：传送带不再是漂浮卡片，而是凹陷铣削进控制台的实体导轨
+       ========================================================================== */
+    .conveyor-box {
+      background: var(--glass-surface-subtle);
+      background-image: var(--noise-pattern);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      box-shadow: var(--shadow-liquid-soft), var(--glass-inner-shadow);
+      backdrop-filter: blur(36px) saturate(185%);
+      -webkit-backdrop-filter: blur(36px) saturate(185%);
+      border-radius: var(--radius-lg);
+      padding: 16px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .conveyor-track {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 20px 14px 22px 14px;
+      scroll-behavior: smooth;
+      border-radius: var(--radius-md);
+      background-color: var(--glass-recessed);
+      border-top: 1.5px solid var(--glass-rim-bottom);
+      border-left: 1.5px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1px solid var(--glass-rim-top);
+      box-shadow: var(--recess-inner-shadow);
+      background-image: repeating-linear-gradient(-45deg, rgba(100, 116, 139, 0.11) 0 5.5px, transparent 5.5px 16px);
+      animation: conveyorBeltSlide 1.4s linear infinite;
+    }
+
+    .conveyor-track::-webkit-scrollbar, .flow-rail::-webkit-scrollbar {
+      height: 6px;
+    }
+    .conveyor-track::-webkit-scrollbar-thumb, .flow-rail::-webkit-scrollbar-thumb {
+      background: var(--glass-border-subtle);
+      border-radius: var(--radius-pill);
+    }
+
+    /* 导轨内的实体光学亚克力滑块 (Polished Acrylic Puck) */
+    .stream-block {
+      min-width: 54px;
+      padding: 0 12px;
+      height: 48px;
+      background: var(--glass-surface-elevated);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 2px solid var(--glass-rim-bottom);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--text-main);
+      flex-shrink: 0;
+      transition: all 0.28s var(--ease-spring);
+      position: relative;
+      box-shadow: 4px 6px 14px rgba(15, 23, 42, 0.12), var(--glass-inner-shadow);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .stream-block:hover {
+      transform: translateY(-4px) scale(1.14);
+      border-top-color: var(--blue-main);
+      border-left-color: var(--blue-main);
+      box-shadow: 6px 12px 24px -4px var(--blue-glow), var(--glass-inner-shadow);
+      z-index: 5;
+    }
+
+    .stream-block.active-req {
+      background: var(--amber-glass);
+      border: 1.5px solid var(--amber-main);
+      color: var(--amber-main);
+      animation: activeReqPulse 1.8s infinite ease-in-out;
+      position: relative;
+      z-index: 10;
+    }
+
+    @keyframes activeReqPulse {
+      0%, 100% {
+        transform: translateY(-4px) scale(1.12);
+        box-shadow: 6px 10px 22px rgba(217, 119, 6, 0.35), 0 0 0 2px var(--amber-main), var(--glass-inner-shadow);
+      }
+      50% {
+        transform: translateY(-8px) scale(1.18);
+        box-shadow: 8px 16px 32px rgba(217, 119, 6, 0.5), 0 0 0 5px var(--amber-glass), var(--glass-inner-shadow);
+      }
+    }
+
+    .stream-block.active-req::after {
+      content: "";
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--amber-main);
+      box-shadow: 0 0 10px var(--amber-main);
+    }
+
+    .stream-block.active-req:hover {
+      transform: translateY(-8px) scale(1.22);
+    }
+
+    .stream-block.passed {
+      opacity: 0.36;
+      box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.05);
+    }
+
+    /* ==========================================================================
+       引擎展示主面板 (Engine Deck)
+       ========================================================================== */
+    .engine-deck {
+      border-radius: var(--radius-xl);
+      padding: 30px 34px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .engine-deck.lru-border {
+      border-top: 4px solid var(--blue-main);
+    }
+
+    .engine-deck.lfu-border {
+      border-top: 4px solid var(--emerald-main);
+    }
+
+    .deck-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--glass-border-subtle);
+      padding-bottom: 16px;
+    }
+
+    .deck-title-area h3 {
+      font-size: 20.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .deck-title-area p {
+      font-size: 14.5px;
+      color: var(--text-sub);
+    }
+
+    .rate-pill-display {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .rate-pill-display .val {
+      font-size: 29px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      line-height: 1;
+    }
+
+    .status-chip {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+      transition: all 0.25s var(--ease-spring);
+      min-width: 68px;
+      text-align: center;
+    }
+
+    .status-chip:hover {
+      transform: scale(1.06);
+    }
+
+    .status-chip.anim-pop {
+      animation: statusChipPop 0.45s var(--ease-spring);
+    }
+    @keyframes statusChipPop {
+      0% { transform: scale(0.5); opacity: 0; }
+      65% { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(1); }
+    }
+
+    .status-chip.hit { background: var(--emerald-glass); color: var(--emerald-main); border-color: var(--emerald-border); }
+    .status-chip.miss { background: var(--rose-glass); color: var(--rose-main); border-color: rgba(244,63,94,0.35); }
+    .status-chip.evict { background: var(--amber-glass); color: var(--amber-main); border-color: rgba(217,119,6,0.38); }
+    .status-chip.idle { background: var(--glass-surface-elevated); color: var(--text-muted); border-color: var(--glass-border); }
+
+    /* ==========================================================================
+       物理槽位晶砖：8mm 沉稳光学亚克力方砖 (Precision Optical Acrylic Cubes)
+       ========================================================================== */
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 768px) {
+      .slot-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .slot-card {
+      background: linear-gradient(145deg, var(--glass-surface-elevated) 0%, var(--glass-surface-subtle) 100%);
+      background-image: var(--noise-pattern);
+      border-top: 2px solid var(--glass-rim-top);
+      border-left: 2px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 2.5px solid var(--glass-rim-bottom);
+      border-radius: 18px;
+      padding: 18px 12px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 124px;
+      position: relative;
+      transition: transform 0.32s var(--ease-spring), box-shadow 0.32s ease, border-color 0.3s ease, background-color 0.3s ease;
+      box-shadow:
+        10px 16px 28px -8px rgba(15, 23, 42, 0.14),
+        3px 5px 10px -2px rgba(15, 23, 42, 0.06),
+        var(--glass-inner-shadow);
+      cursor: default;
+      user-select: none;
+    }
+
+    [data-theme="dark"] .slot-card {
+      box-shadow:
+        12px 18px 34px -8px rgba(0, 0, 0, 0.72),
+        4px 6px 12px -2px rgba(0, 0, 0, 0.55),
+        var(--glass-inner-shadow);
+    }
+
+    .slot-grid .slot-card { animation: staggerRise 0.5s var(--ease-spring) backwards; }
+    .slot-grid .slot-card:nth-child(2) { animation-delay: 0.06s; }
+    .slot-grid .slot-card:nth-child(3) { animation-delay: 0.12s; }
+    .slot-grid .slot-card:nth-child(4) { animation-delay: 0.18s; }
+    .slot-grid .slot-card:nth-child(5) { animation-delay: 0.24s; }
+    .slot-grid .slot-card:nth-child(6) { animation-delay: 0.30s; }
+    .slot-grid .slot-card:nth-child(7) { animation-delay: 0.36s; }
+    .slot-grid .slot-card:nth-child(8) { animation-delay: 0.42s; }
+
+    .slot-card.slot-empty {
+      background: var(--glass-recessed);
+      border-top: 1.5px solid var(--glass-rim-bottom);
+      border-left: 1.5px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1.5px solid var(--glass-rim-top);
+      box-shadow: var(--recess-inner-shadow);
+      animation: staggerRise 0.5s var(--ease-spring) backwards, idleSlotBreathe 3.2s ease-in-out infinite;
+    }
+
+    .slot-card:hover {
+      transform: translateY(-5px) scale(1.045);
+      border-top-color: var(--glass-specular);
+      box-shadow:
+        16px 24px 40px -8px rgba(15, 23, 42, 0.18),
+        var(--glass-inner-shadow);
+      z-index: 5;
+    }
+
+    .slot-card:hover .slot-glyph {
+      transform: scale(1.08);
+      box-shadow: 6px 10px 20px rgba(0, 0, 0, 0.14), var(--glass-inner-shadow);
+    }
+
+    .slot-card.hit-active {
+      border-color: var(--emerald-main);
+      background: var(--emerald-glass);
+      box-shadow:
+        10px 16px 32px -4px var(--emerald-glow),
+        inset 0 0 28px rgba(16, 185, 129, 0.22),
+        var(--glass-inner-shadow);
+    }
+
+    .slot-card.miss-active {
+      border-color: var(--amber-main);
+      background: var(--amber-glass);
+      box-shadow:
+        10px 16px 32px -4px rgba(217, 119, 6, 0.28),
+        inset 0 0 28px rgba(245, 158, 11, 0.22),
+        var(--glass-inner-shadow);
+    }
+
+    /* 强力动效 1：命中能量穿透脉冲 */
+    .slot-card.anim-hit-pulse {
+      animation: slotHitPulse 0.65s var(--ease-spring);
+    }
+    @keyframes slotHitPulse {
+      0% {
+        transform: scale(0.94) translateY(2px);
+        border-color: var(--emerald-main);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.8), 0 8px 20px var(--emerald-glow);
+      }
+      40% {
+        transform: scale(1.09) translateY(-6px);
+        background: var(--emerald-glass);
+        border-color: var(--emerald-main);
+        box-shadow: 0 0 0 12px rgba(16, 185, 129, 0), 12px 20px 36px var(--emerald-glow), inset 0 0 36px rgba(16, 185, 129, 0.35);
+      }
+      100% {
+        transform: scale(1) translateY(0);
+        border-color: var(--emerald-main);
+        background: var(--emerald-glass);
+        box-shadow: 10px 16px 32px -4px var(--emerald-glow), inset 0 0 28px rgba(16, 185, 129, 0.22), var(--glass-inner-shadow);
+      }
+    }
+
+    /* 强力动效 2：缺页注入弹性飞落 */
+    .slot-card.anim-slot-ingest {
+      animation: slotIngest 0.6s var(--ease-spring);
+    }
+    @keyframes slotIngest {
+      0% { transform: translateY(-22px) scale(0.82); opacity: 0; border-color: var(--blue-main); }
+      50% { transform: translateY(4px) scale(1.07); opacity: 1; border-color: var(--amber-main); background: var(--amber-glass); box-shadow: 0 0 0 8px rgba(217, 119, 6, 0.25); }
+      100% { transform: translateY(0) scale(1); border-color: var(--amber-main); background: var(--amber-glass); box-shadow: 10px 16px 32px -4px rgba(217, 119, 6, 0.28), var(--glass-inner-shadow); }
+    }
+
+    /* 强力动效 3：淘汰置换震颤与重塑 */
+    .slot-card.anim-slot-evict-replace {
+      animation: slotEvictReplace 0.75s var(--ease-spring);
+    }
+    @keyframes slotEvictReplace {
+      0% { transform: scale(1); border-color: var(--rose-main); background: var(--rose-glass); }
+      20% { transform: translateX(-4px) rotate(-3deg) scale(1.04); border-color: var(--rose-main); box-shadow: 0 0 0 6px rgba(225, 29, 72, 0.35); }
+      40% { transform: translateX(4px) rotate(3deg) scale(0.92); opacity: 0.5; }
+      65% { transform: translateY(-8px) scale(1.09); opacity: 1; border-color: var(--amber-main); background: var(--amber-glass); }
+      100% { transform: translateY(0) scale(1); border-color: var(--amber-main); background: var(--amber-glass); box-shadow: 10px 16px 32px -4px rgba(217, 119, 6, 0.28), var(--glass-inner-shadow); }
+    }
+
+    .slot-num-tag {
+      position: absolute;
+      top: 7px;
+      left: 10px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      opacity: 0.85;
+    }
+
+    /* 槽位内置实体光学透镜块 */
+    .slot-glyph {
+      min-width: 54px;
+      width: auto;
+      padding: 0 12px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--glass-surface-elevated);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-main);
+      box-shadow: 4px 7px 14px -2px rgba(15, 23, 42, 0.12), var(--glass-inner-shadow);
+      transition: all 0.3s var(--ease-spring);
+      white-space: nowrap;
+    }
+
+    .slot-meta-text {
+      font-size: 12px;
+      color: var(--text-sub);
+      font-family: var(--font-mono);
+      font-weight: 600;
+      margin-top: 8px;
+    }
+
+    /* 双向链表凹槽轨道 */
+    .flow-rail {
+      background: var(--glass-recessed);
+      border-top: 1.5px solid var(--glass-rim-bottom);
+      border-left: 1.5px solid var(--glass-rim-bottom);
+      border-right: 1px solid var(--glass-rim-top);
+      border-bottom: 1px solid var(--glass-rim-top);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow-x: auto;
+      box-shadow: var(--recess-inner-shadow);
+    }
+
+    .flow-cap-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      border: 1px solid transparent;
+      transition: all 0.24s var(--ease-spring);
+    }
+
+    .flow-cap-badge:hover {
+      transform: scale(1.05);
+    }
+
+    .flow-cap-badge.mru { background: var(--blue-glass); color: var(--blue-main); border-color: var(--blue-border); }
+    .flow-cap-badge.tail { background: var(--rose-glass); color: var(--rose-main); border-color: rgba(244,63,94,0.3); }
+
+    .flow-node-box {
+      background: var(--glass-surface-elevated);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      border-radius: var(--radius-sm);
+      padding: 6px 14px;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      flex-shrink: 0;
+      box-shadow: 3px 5px 12px rgba(0, 0, 0, 0.08), var(--glass-inner-shadow);
+      transition: all 0.25s var(--ease-spring);
+      cursor: default;
+      min-width: 42px;
+      text-align: center;
+    }
+
+    .flow-node-box:hover {
+      transform: translateY(-3px) scale(1.12);
+      border-color: var(--blue-main);
+      color: var(--blue-main);
+      box-shadow: 5px 9px 20px var(--blue-glow);
+    }
+
+    .flow-node-box.anim-mru-enter {
+      animation: mruEnter 0.55s var(--ease-spring);
+      border-color: var(--blue-main);
+      color: var(--blue-main);
+      background: var(--blue-glass);
+    }
+    @keyframes mruEnter {
+      0% { transform: translateX(-24px) scale(0.6); opacity: 0; }
+      60% { transform: translateX(4px) scale(1.18); opacity: 1; box-shadow: 0 0 16px var(--blue-glow); }
+      100% { transform: translateX(0) scale(1); }
+    }
+
+    /* 频次桶可视化 */
+    .bucket-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bucket-row-item {
+      background: var(--glass-surface-subtle);
+      border-top: 1.5px solid var(--glass-rim-top);
+      border-left: 1.5px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      border-radius: var(--radius-md);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 4px 6px 16px -4px rgba(15, 23, 42, 0.07), var(--glass-inner-shadow);
+      transition: all 0.28s var(--ease-spring);
+      cursor: default;
+      position: relative;
+    }
+
+    .bucket-row-item:hover {
+      transform: translateY(-2px) scale(1.02);
+      background: var(--glass-surface-elevated);
+      border-color: var(--emerald-border);
+      box-shadow: 8px 12px 24px -4px rgba(15, 23, 42, 0.10), var(--glass-inner-shadow);
+    }
+
+    .bucket-row-item.is-min {
+      border-color: var(--emerald-main);
+      background: var(--emerald-glass);
+      box-shadow: 6px 10px 22px -4px var(--emerald-glow), var(--glass-inner-shadow);
+    }
+
+    .bucket-tag-pill {
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-surface-elevated);
+      border: 1px solid var(--glass-border);
+      white-space: nowrap;
+      transition: all 0.22s var(--ease-spring);
+      position: relative;
+    }
+
+    .bucket-row-item.is-min .bucket-tag-pill::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border-radius: var(--radius-pill);
+      border: 1.5px solid var(--emerald-main);
+      animation: radarRing 2.2s infinite cubic-bezier(0.2, 0.8, 0.2, 1);
+      pointer-events: none;
+    }
+    @keyframes radarRing {
+      0% { transform: scale(1); opacity: 0.8; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+
+    .bucket-row-item:hover .bucket-tag-pill {
+      transform: scale(1.04);
+    }
+
+    .bucket-page-chip {
+      background: var(--glass-surface-elevated);
+      border-top: 1px solid var(--glass-rim-top);
+      border-left: 1px solid var(--glass-rim-left);
+      border-right: 1px solid var(--glass-rim-right);
+      border-bottom: 1.5px solid var(--glass-rim-bottom);
+      padding: 4px 12px;
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      font-size: 14.5px;
+      box-shadow: 2px 4px 10px rgba(0,0,0,0.06), var(--glass-inner-shadow);
+      transition: all 0.22s var(--ease-spring);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: default;
+    }
+
+    .bucket-page-chip:hover {
+      transform: scale(1.12);
+      border-color: var(--emerald-main);
+      color: var(--emerald-main);
+      box-shadow: 4px 8px 16px var(--emerald-glow), var(--glass-inner-shadow);
+    }
+
+    .bucket-page-chip.anim-chip-ascend {
+      animation: chipAscend 0.65s var(--ease-spring);
+      border-color: var(--emerald-main);
+      color: var(--emerald-main);
+      background: var(--emerald-glass);
+    }
+    @keyframes chipAscend {
+      0% { transform: translateY(16px) scale(0.6); opacity: 0; }
+      50% { transform: translateY(-5px) scale(1.22); opacity: 1; box-shadow: 0 0 16px var(--emerald-glow); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    /* 竞技场并列网格 */
+    .arena-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    @media (max-width: 1040px) {
+      .arena-split { grid-template-columns: 1fr; }
+    }
+
+    /* 对比度量进度条 */
+    .gauge-card {
+      border-radius: var(--radius-lg);
+      padding: 24px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .bar-line {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 15px;
+    }
+
+    .bar-line-name {
+      width: 52px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    .bar-line-track {
+      flex: 1;
+      height: 18px;
+      background: var(--glass-recessed);
+      border-top: 1px solid var(--glass-rim-bottom);
+      border-bottom: 1px solid var(--glass-rim-top);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      position: relative;
+      box-shadow: var(--recess-inner-shadow);
+    }
+
+    .bar-line-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      transition: width 0.6s cubic-bezier(0.34, 1.3, 0.64, 1);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      color: white;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bar-line-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 100%);
+      background-size: 200% 100%;
+      animation: liquidBarSheen 3s infinite linear;
+      pointer-events: none;
+    }
+    @keyframes liquidBarSheen {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .bar-line-fill.lru { background: linear-gradient(90deg, #1d4ed8, var(--blue-main)); box-shadow: 0 2px 10px var(--blue-glow); }
+    .bar-line-fill.lfu { background: linear-gradient(90deg, #047857, var(--emerald-main)); box-shadow: 0 2px 10px var(--emerald-glow); }
+
+    .bar-line-num {
+      width: 52px;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    /* 对比表格行悬浮交互动效 */
+    .tab-content-panel table tbody tr {
+      transition: all 0.25s var(--ease-spring);
+      cursor: default;
+    }
+    .tab-content-panel table tbody tr:hover {
+      background: var(--glass-surface-elevated);
+      transform: scale(1.01) translateY(-1px);
+      box-shadow: 4px 6px 16px rgba(0, 0, 0, 0.06);
+    }
+    .tab-content-panel table th {
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .tab-content-panel table td {
+      padding: 15px 16px;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ==========================================================================
+       动效增强系统 (Motion Enhancement System)：N1-N15 完整保留
+       ========================================================================== */
+    #topDisplayTitle {
+      background: linear-gradient(100deg,
+        var(--text-main) 0%, var(--text-main) 32%,
+        var(--blue-main) 46%, var(--emerald-main) 56%,
+        var(--text-main) 70%, var(--text-main) 100%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: titleShimmer 6s linear infinite;
+    }
+    @keyframes titleShimmer {
+      0% { background-position: 120% 0; }
+      100% { background-position: -120% 0; }
+    }
+
+    @keyframes staggerRise {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .article-hero-heading { animation: staggerRise 0.5s var(--ease-spring) backwards; }
+    .article-grid-two .prose-column { animation: staggerRise 0.55s var(--ease-spring) backwards; }
+    .article-grid-two .prose-column:nth-child(2) { animation-delay: 0.12s; }
+    .tab-content-panel table tbody tr { animation: staggerRise 0.5s var(--ease-spring) backwards; }
+    .tab-content-panel table tbody tr:nth-child(2) { animation-delay: 0.08s; }
+    .tab-content-panel table tbody tr:nth-child(3) { animation-delay: 0.16s; }
+    .tab-content-panel table tbody tr:nth-child(4) { animation-delay: 0.24s; }
+
+    @keyframes idleSlotBreathe {
+      0%, 100% { border-color: var(--glass-border-subtle); }
+      50% { border-color: var(--blue-border); box-shadow: inset 0 0 18px rgba(37, 99, 235, 0.12), var(--recess-inner-shadow); }
+    }
+
+    @keyframes conveyorBeltSlide {
+      from { background-position: 0 0; }
+      to { background-position: 22.63px 0; }
+    }
+
+    .flow-arrow {
+      display: inline-block;
+      color: var(--text-muted);
+      animation: arrowFlowWave 2s infinite ease-in-out;
+    }
+    @keyframes arrowFlowWave {
+      0%, 100% { color: var(--text-muted); opacity: 0.65; }
+      50% { color: var(--blue-main); opacity: 1; }
+    }
+
+    .rate-pill-display .val.anim-rate-flip {
+      transform-origin: center;
+      animation: rateFlip 0.5s var(--ease-spring);
+    }
+    @keyframes rateFlip {
+      0% { transform: rotateX(88deg) translateY(-5px); opacity: 0; }
+      55% { transform: rotateX(-14deg); opacity: 1; }
+      100% { transform: rotateX(0deg); opacity: 1; }
+    }
+
+    .bar-line-fill::before {
+      content: "";
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      margin-top: -4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.95);
+      animation: barEdgeGlow 1.4s infinite ease-in-out;
+      pointer-events: none;
+    }
+    @keyframes barEdgeGlow {
+      0%, 100% { opacity: 0.45; box-shadow: 0 0 5px 1px rgba(255,255,255,0.6); }
+      50% { opacity: 1; box-shadow: 0 0 13px 4px rgba(255,255,255,0.95); }
+    }
+
+    .bar-line-fill.leading { animation: winnerGlowPulse 1.6s infinite ease-in-out; }
+    @keyframes winnerGlowPulse {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.3); }
+    }
+
+    @keyframes deckRimFlow {
+      from { background-position: 220% 0; }
+      to { background-position: -220% 0; }
+    }
+
+    .bucket-row-item.is-min::before {
+      content: "▸";
+      position: absolute;
+      left: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--emerald-main);
+      font-size: 14.5px;
+      animation: minPointerBob 1.3s infinite ease-in-out;
+    }
+    @keyframes minPointerBob {
+      0%, 100% { opacity: 0.4; text-shadow: none; }
+      50% { opacity: 1; text-shadow: 0 0 10px var(--emerald-glow); }
+    }
+
+    .nav-sub-item { position: relative; }
+    .nav-sub-item.active-sub::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 50%;
+      margin-top: -2.5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--blue-main);
+      box-shadow: 0 0 8px var(--blue-glow);
+      animation: navLiveDot 1.6s infinite ease-in-out;
+    }
+    @keyframes navLiveDot {
+      0%, 100% { transform: scale(0.8); opacity: 0.5; }
+      50% { transform: scale(1.5); opacity: 1; }
+    }
+
+    button { position: relative; overflow: hidden; }
+    .ripple-ink {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      background: currentColor;
+      opacity: 0.28;
+      transform: scale(0);
+      animation: rippleSpread 0.6s ease-out forwards;
+      z-index: 3;
+    }
+    @keyframes rippleSpread {
+      to { transform: scale(2.4); opacity: 0; }
+    }
+
+    .gauge-card:hover {
+      transform: perspective(950px) rotateX(2.4deg) translateY(-3px) scale(1.012);
+    }
+
+    .evict-ghost {
+      position: absolute;
+      left: 50%;
+      top: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--rose-main);
+      text-shadow: 0 0 10px rgba(244, 63, 94, 0.45);
+      pointer-events: none;
+      z-index: 6;
+      white-space: nowrap;
+      animation: evictGhostFloat 1.1s ease-out forwards;
+    }
+    @keyframes evictGhostFloat {
+      0% { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.8); }
+      22% { opacity: 1; }
+      100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(1.15); }
+    }
+
+    .btn-launch-demo:hover .arrow-nudge { animation: arrowNudge 0.75s infinite; }
+    @keyframes arrowNudge {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(5px); }
+    }
+
+    ::selection { background: var(--blue-main); color: #ffffff; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--glass-border-subtle); border-radius: var(--radius-pill); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+    html { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.35) transparent; }
+
+    button:focus-visible,
+    .nav-sub-item:focus-visible,
+    .nav-group-title:focus-visible {
+      outline: 2px solid var(--blue-main);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .rate-pill-display .val,
+    .bar-line-num,
+    .step-badge,
+    .slot-meta-text { font-variant-numeric: tabular-nums; }
+
+    .nav-group-title, .nav-sub-item { overflow: hidden; user-select: none; }
+
+    .empty-hint {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      border: 1.5px dashed var(--glass-border-subtle);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    @keyframes inputShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .sim-input-box input.anim-input-shake {
+      animation: inputShake 0.4s ease;
+      border-color: var(--rose-main);
+    }
+
+    /* Antigravity 鼠标彩色径向粒子涟漪背景层 */
+    #agRippleCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==========================================================================
+       深层空间背板：坐标栅格、出血巨型字标与背光透射剪影 (Depth Plane)
+       ========================================================================== -->
+  <div class="depth-plane" aria-hidden="true">
+    <div class="depth-watermark depth-watermark-top">0x7FFF_POOL</div>
+    <div class="depth-watermark depth-watermark-bottom">LRU // LFU KERNEL</div>
+    <div class="depth-ruler-rail">
+      <span>0x0000_FRAME_00</span>
+      <span>0x1000_PAGE_4KB</span>
+      <span>0x2000_HASH_O1</span>
+      <span>0x3000_BUF_MGR</span>
+    </div>
+    <div class="backlight-silhouette backlight-silhouette-1"></div>
+    <div class="backlight-silhouette backlight-silhouette-2"></div>
+    <div class="backlight-silhouette backlight-silhouette-3"></div>
+  </div>
+  <canvas id="agRippleCanvas" aria-hidden="true"></canvas>
+  <div class="frosted-grain-overlay" aria-hidden="true"></div>
+
+  <aside class="floating-sidebar">
+    <div class="nav-brand-header">
+      <div class="nav-brand-title">数据库缓冲池置换</div>
+      <div class="nav-brand-sub">存储引擎内核机制研讨</div>
+    </div>
+
+    <div class="nav-tree">
+      <!-- 模块 1: LRU 机制 (默认激活) -->
+      <div class="nav-group">
+        <div class="nav-group-title active-group" id="navGroupLru" role="button" tabindex="0">
+          <span>LRU 机制</span>
+        </div>
+        <div class="nav-sub-list">
+          <span class="nav-sub-item active-sub" id="linkLruTheory" role="button" tabindex="0">算法介绍</span>
+          <span class="nav-sub-item" id="linkLruSim" role="button" tabindex="0">动画演示</span>
+        </div>
+      </div>
+
+      <!-- 模块 2: LFU 机制 -->
+      <div class="nav-group">
+        <div class="nav-group-title" id="navGroupLfu" role="button" tabindex="0">
+          <span>LFU 机制</span>
+        </div>
+        <div class="nav-sub-list">
+          <span class="nav-sub-item" id="linkLfuTheory" role="button" tabindex="0">算法介绍</span>
+          <span class="nav-sub-item" id="linkLfuSim" role="button" tabindex="0">动画演示</span>
+        </div>
+      </div>
+
+      <!-- 模块 3: 置换对比 -->
+      <div class="nav-group">
+        <div class="nav-group-title" id="navGroupCompare" role="button" tabindex="0">
+          <span>置换对比</span>
+        </div>
+        <div class="nav-sub-list">
+          <span class="nav-sub-item" id="linkCompareArena" role="button" tabindex="0">同屏竞技</span>
+          <span class="nav-sub-item" id="linkCompareMatrix" role="button" tabindex="0">理论评估</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav-footer">
+      <button class="theme-pill-btn" id="btnThemeToggle" aria-label="切换深色或浅色主题">
+        <span id="themeToggleLabel">切换至深色</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==========================================================================
+       主交互视口 (Main Viewport)
+       ========================================================================== -->
+  <main class="app-main">
+
+    <!-- 顶部统一视口头与二级胶囊切换栏 -->
+    <div class="view-header-strip">
+      <div class="view-title-wrap">
+        <h1 id="topDisplayTitle">LRU (最近最少使用) 机制深度解构</h1>
+        <p id="topDisplaySub">时间局部性模型、哈希表与双向循环链表常数级演进</p>
+      </div>
+
+      <div class="subtab-segmented-control" id="segmentedControl">
+        <button class="segmented-pill active" id="btnSubTab1">算法介绍</button>
+        <button class="segmented-pill" id="btnSubTab2">动画演示</button>
+      </div>
+    </div>
+
+    <!-- ========================================================
+         页面 1-A: LRU -> 算法介绍 (默认首屏)
+         ======================================================== -->
+    <section class="tab-content-panel active-panel" id="panelLruTheory">
+      <div class="article-card">
+        <div class="article-hero-heading">
+          <h2>LRU 核心哲学与状态机演进</h2>
+          <p>基于时间局部性（Temporal Locality）假设：越是最近刚访问过的页面，未来被再次访问的概率越高。</p>
+        </div>
+
+        <div class="article-grid-two">
+          <div class="prose-column">
+            <p><strong>底层 O(1) 数据结构拓扑：</strong><br>
+            教科书上直观的线性查找在生产级系统中完全不可行。真实数据库采用 <strong>Page Table (Hash Map) + 双向循环链表 (Doubly Linked List)</strong> 支撑严格常数级操作：</p>
+            <ul style="padding-left: 20px; display:flex; flex-direction:column; gap:8px;">
+              <li><strong>读命中 (Cache Hit)</strong>：Hash 寻址节点后，在 O(1) 内解除前后双向指针，重新插入 MRU (Most Recently Used) 链表头部；</li>
+              <li><strong>缺页置换 (Miss & Evict)</strong>：当缓冲池槽位饱和时，直接弹出 LRU 尾部 Pin=0 的最冷节点，腾出槽位并在头部接入新页。</li>
+            </ul>
+            <p><strong>致命病态反例：全表扫描缓存污染 (Cache Pollution)</strong><br>
+            当数据库执行批处理慢查询（如 <code>SELECT * FROM Big_Log</code>）时，大量仅读取一次的冷数据页涌入 MRU 头部，将真正高频的事务热点页驱逐出池，导致后续 OLTP 命中率直接暴跌为 0%！</p>
+          </div>
+
+          <div class="prose-column">
+            <div class="callout-pill-box">
+              <strong>现代数据库内核的破局演进：MySQL InnoDB Midpoint LRU</strong><br>
+              为了攻克上述全表扫描污染，MySQL InnoDB 在 <code>buf0lru.cc</code> 中将 LRU 链表按 5:8 比例划分为 Young 区（热区，前 63%）与 Old 区（冷区，后 37%）。<br><br>
+              新载入页面仅插入 Old 区头部；且配合 <code>innodb_old_blocks_time=1000ms</code> 时间窗口，全表扫描在 1 秒内连续迭代多次的页面绝不晋升，扫描完毕自然从 Old 尾部移出，Young 区核心热点毫发无损！
+            </div>
+            <button class="btn-launch-demo" onclick="goToLruSim()">
+              <span>立即进入 LRU 交互动画演练</span>
+              <span class="arrow-nudge">→</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         页面 1-B: LRU -> 动画演示
+         ======================================================== -->
+    <section class="tab-content-panel" id="panelLruSim">
+      <!-- 统一播放控制栏 -->
+      <div class="sim-action-bar">
+        <div class="sim-btn-group">
+          <button class="btn-pill-action" id="btnLruPlay" title="开始 / 暂停 / 继续演示">开始演示</button>
+          <button class="btn-pill-subtle" id="btnLruStepPrev">上一步</button>
+          <button class="btn-pill-subtle" id="btnLruStepNext">下一步</button>
+          <button class="btn-pill-subtle" id="btnLruReset">重置</button>
+          <span class="step-badge" id="stepBadgeLru">STEP 0 / 8</span>
+        </div>
+        <div class="sim-btn-group">
+          <button class="btn-pill-subtle" onclick="triggerPreset('POLLUTION')">注入全表扫描反例</button>
+        </div>
+        <div class="speed-control-group">
+          <span class="speed-label">倍速</span>
+          <div class="speed-pill-box">
+            <button class="speed-pill" data-speed="0.5">0.5x</button>
+            <button class="speed-pill active" data-speed="1.0">1.0x</button>
+            <button class="speed-pill" data-speed="1.5">1.5x</button>
+            <button class="speed-pill" data-speed="2.0">2.0x</button>
+          </div>
+        </div>
+        <div class="sim-input-box">
+          <input type="text" id="inputLruStream" value="P1, P2, P3, P4, P1, P2, P5, P1">
+          <button class="btn-pill-subtle" id="btnLoadLruStream">载入</button>
+        </div>
+      </div>
+
+      <!-- 请求传送带 -->
+      <div class="conveyor-box">
+        <div style="font-size: 12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">页面引用流水线 (Page Reference Stream)</div>
+        <div class="conveyor-track" id="trackLru"></div>
+      </div>
+
+      <!-- LRU 专属仿真卡片 -->
+      <div class="engine-deck lru-border">
+        <div class="deck-top-row">
+          <div class="deck-title-area">
+            <h3>LRU 物理缓冲帧与底层双向链表</h3>
+            <p>MRU Head (最新) ⇄ LRU Tail (最久未用淘汰)</p>
+          </div>
+          <div class="rate-pill-display">
+            <span class="status-chip idle" id="statusChipLru" title="当前请求在本引擎的判定结果">IDLE</span>
+            <span class="val" id="valRateLru" style="color:var(--blue-main);">0%</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">物理内存槽位 (BUFFER FRAMES)</div>
+          <div class="slot-grid" id="slotsLru"></div>
+        </div>
+
+        <div>
+          <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">内核双向循环链表 (DOUBLY LINKED LIST)</div>
+          <div class="flow-rail" id="railLruList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         页面 2-A: LFU -> 算法介绍
+         ======================================================== -->
+    <section class="tab-content-panel" id="panelLfuTheory">
+      <div class="article-card">
+        <div class="article-hero-heading">
+          <h2>LFU 核心哲学与 O(1) 桶设计</h2>
+          <p>基于频次局部性（Frequency Locality）假设：系统生命周期中累计被引用频次越高的页面，越属于核心热数据。</p>
+        </div>
+
+        <div class="article-grid-two">
+          <div class="prose-column">
+            <p><strong>打破最小堆 O(log N) 性能桎梏：</strong><br>
+            很多教材常误用最小堆维护频次，但每次命中后的堆重构开销为 O(log N)，在千万级缓冲池中无法承受。工业级系统采用 <strong>Ketan Shah et al. O(1) LFU 算法</strong>：</p>
+            <ul style="padding-left: 20px; display:flex; flex-direction:column; gap:8px;">
+              <li><strong>多级双向频次桶 (Frequency Buckets)</strong>：每个频次作为一个 Bucket 节点，所有 Bucket 组成双向链表；</li>
+              <li><strong>桶内双向链表与 min_freq 指针</strong>：每个桶内挂载该频次的所有页面；由 <code>min_freq</code> 指针实时定位非空的最低频次桶；</li>
+              <li><strong>同频仲裁 (Tie-breaking Rule)</strong>：最低桶内存在多个同频候选页时，严格按进入桶的时间先后顺序 (FIFO) 淘汰尾部最老节点。</li>
+            </ul>
+            <p><strong>致命病态反例：历史频次僵死 (Cache Sclerosis)</strong><br>
+            若某页面在早期批处理中被集中访问 1000 次，随后再也不被使用。由于缺乏时间衰减，该废弃页面将凭虚高频次永久霸占内存槽位，导致新活跃页面频遭饥饿淘汰！</p>
+          </div>
+
+          <div class="prose-column">
+            <div class="callout-pill-box emerald">
+              <strong>现代数据库内核的破局演进：PostgreSQL Clock-Sweep 与 W-TinyLFU</strong><br>
+              <strong>PostgreSQL</strong> 在 <code>freelist.c</code> 中采用时钟置换：给每个缓冲帧维护 0~5 的原子 <code>usage_count</code>，时钟指针循环扫描时自减 1，既避免了双链表全局排他锁，又在常数开销下优雅融合了频次累积与时间老化！<br><br>
+              <strong>W-TinyLFU</strong> 则引入采样门限机制：当全局采样达到阈值时，对所有计数器执行整体减半（Halving Reset），彻底清除僵死历史。
+            </div>
+            <button class="btn-launch-demo" style="background:linear-gradient(135deg, var(--emerald-main), #047857);" onclick="goToLfuSim()">
+              <span>立即进入 LFU 交互动画演练</span>
+              <span class="arrow-nudge">→</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         页面 2-B: LFU -> 动画演示
+         ======================================================== -->
+    <section class="tab-content-panel" id="panelLfuSim">
+      <!-- 统一播放控制栏 -->
+      <div class="sim-action-bar">
+        <div class="sim-btn-group">
+          <button class="btn-pill-action" style="background:linear-gradient(135deg, var(--emerald-main), #047857);" id="btnLfuPlay" title="开始 / 暂停 / 继续演示">开始演示</button>
+          <button class="btn-pill-subtle" id="btnLfuStepPrev">上一步</button>
+          <button class="btn-pill-subtle" id="btnLfuStepNext">下一步</button>
+          <button class="btn-pill-subtle" id="btnLfuReset">重置</button>
+          <span class="step-badge" id="stepBadgeLfu">STEP 0 / 8</span>
+        </div>
+        <div class="sim-btn-group">
+          <button class="btn-pill-subtle" onclick="triggerPreset('SCLEROSIS')">注入频次僵死反例</button>
+        </div>
+        <div class="speed-control-group">
+          <span class="speed-label">倍速</span>
+          <div class="speed-pill-box">
+            <button class="speed-pill" data-speed="0.5">0.5x</button>
+            <button class="speed-pill active" data-speed="1.0">1.0x</button>
+            <button class="speed-pill" data-speed="1.5">1.5x</button>
+            <button class="speed-pill" data-speed="2.0">2.0x</button>
+          </div>
+        </div>
+        <div class="sim-input-box">
+          <input type="text" id="inputLfuStream" value="P1, P2, P3, P4, P1, P2, P5, P1">
+          <button class="btn-pill-subtle" id="btnLoadLfuStream">载入</button>
+        </div>
+      </div>
+
+      <!-- 请求传送带 -->
+      <div class="conveyor-box">
+        <div style="font-size: 12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">页面引用流水线 (Page Reference Stream)</div>
+        <div class="conveyor-track" id="trackLfu"></div>
+      </div>
+
+      <!-- LFU 专属仿真卡片 -->
+      <div class="engine-deck lfu-border">
+        <div class="deck-top-row">
+          <div class="deck-title-area">
+            <h3>LFU 物理缓冲帧与 O(1) 频次桶集合</h3>
+            <p>min_freq 锁定最低桶 ⇄ 桶内 FIFO 决胜仲裁</p>
+          </div>
+          <div class="rate-pill-display">
+            <span class="status-chip idle" id="statusChipLfu" title="当前请求在本引擎的判定结果">IDLE</span>
+            <span class="val" id="valRateLfu" style="color:var(--emerald-main);">0%</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">物理内存槽位 (带访问频次 FREQ)</div>
+          <div class="slot-grid" id="slotsLfu"></div>
+        </div>
+
+        <div>
+          <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">多级 O(1) 频次桶 (FREQUENCY BUCKETS)</div>
+          <div class="bucket-stack" id="stackLfuBuckets"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         页面 3-A: 置换对比 -> 同屏竞技 (Arena)
+         ======================================================== -->
+    <section class="tab-content-panel" id="panelCompareArena">
+      <div class="sim-action-bar">
+        <div class="sim-btn-group">
+          <button class="btn-pill-action" id="btnArenaPlay" title="开始 / 暂停 / 继续演示">开始演示</button>
+          <button class="btn-pill-subtle" id="btnArenaStepPrev">上一步</button>
+          <button class="btn-pill-subtle" id="btnArenaStepNext">下一步</button>
+          <button class="btn-pill-subtle" id="btnArenaReset">重置</button>
+          <span class="step-badge" id="stepBadgeArena">STEP 0 / 12</span>
+        </div>
+        <div class="speed-control-group">
+          <span class="speed-label">倍速</span>
+          <div class="speed-pill-box">
+            <button class="speed-pill" data-speed="0.5">0.5x</button>
+            <button class="speed-pill active" data-speed="1.0">1.0x</button>
+            <button class="speed-pill" data-speed="1.5">1.5x</button>
+            <button class="speed-pill" data-speed="2.0">2.0x</button>
+          </div>
+        </div>
+        <div class="sim-input-box">
+          <input type="text" id="inputArenaStream" value="P1, P2, P3, P4, P1, P2, P5, P1, P6, S1, S2, P1">
+          <button class="btn-pill-subtle" id="btnLoadArenaStream">同步运行</button>
+        </div>
+      </div>
+
+      <!-- 传送带 -->
+      <div class="conveyor-box">
+        <div style="font-size: 12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">共享页面引用流水线 (Shared Stream)</div>
+        <div class="conveyor-track" id="trackArena"></div>
+      </div>
+
+      <!-- 同屏并列竞技卡片 -->
+      <div class="arena-split">
+        <!-- 左侧 LRU -->
+        <div class="engine-deck lru-border">
+          <div class="deck-top-row">
+            <div class="deck-title-area">
+              <h3>LRU 引擎</h3>
+              <p>时间局部性 · 双向链表</p>
+            </div>
+            <div class="rate-pill-display">
+              <span class="status-chip idle" id="statusChipArenaLru" title="当前请求在本引擎的判定结果">IDLE</span>
+              <span class="val" id="valRateArenaLru" style="color:var(--blue-main);">0%</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">物理缓冲帧</div>
+            <div class="slot-grid" id="slotsArenaLru"></div>
+          </div>
+          <div>
+            <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">双向链表 (MRU ⇄ LRU)</div>
+            <div class="flow-rail" id="railArenaLru"></div>
+          </div>
+        </div>
+
+        <!-- 右侧 LFU -->
+        <div class="engine-deck lfu-border">
+          <div class="deck-top-row">
+            <div class="deck-title-area">
+              <h3>LFU 引擎</h3>
+              <p>频次局部性 · O(1) 桶</p>
+            </div>
+            <div class="rate-pill-display">
+              <span class="status-chip idle" id="statusChipArenaLfu" title="当前请求在本引擎的判定结果">IDLE</span>
+              <span class="val" id="valRateArenaLfu" style="color:var(--emerald-main);">0%</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">物理缓冲帧 (带频次)</div>
+            <div class="slot-grid" id="slotsArenaLfu"></div>
+          </div>
+          <div>
+            <div style="font-size: 12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">O(1) 频次桶集合</div>
+            <div class="bucket-stack" id="stackArenaLfu"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时累计命中率对决条 -->
+      <div class="gauge-card">
+        <div style="font-size: 15px; font-weight:700; color:var(--text-main);">实时累计命中率直观对比 (Cumulative Hit Rate)</div>
+        <div class="bar-line">
+          <span class="bar-line-name" style="color:var(--blue-main)">LRU:</span>
+          <div class="bar-line-track">
+            <div class="bar-line-fill lru" id="barFillLru" style="width:0%">0%</div>
+          </div>
+          <span class="bar-line-num" id="barNumLru" style="color:var(--blue-main)">0%</span>
+        </div>
+        <div class="bar-line">
+          <span class="bar-line-name" style="color:var(--emerald-main)">LFU:</span>
+          <div class="bar-line-track">
+            <div class="bar-line-fill lfu" id="barFillLfu" style="width:0%">0%</div>
+          </div>
+          <span class="bar-line-num" id="barNumLfu" style="color:var(--emerald-main)">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         页面 3-B: 置换对比 -> 理论评估 (Matrix)
+         ======================================================== -->
+    <section class="tab-content-panel" id="panelCompareMatrix">
+      <div class="article-card">
+        <div class="article-hero-heading">
+          <h2>综合性能评估矩阵与工程选型指南</h2>
+          <p>从时间复杂度、多核并发锁冲突、抗扫描冲击与适应工作集漂移等多维度评估。</p>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size: 15px; text-align:left;">
+            <thead>
+              <tr style="border-bottom:2px solid var(--glass-border-subtle); color:var(--text-muted);">
+                <th style="padding:12px 14px;">置换策略</th>
+                <th style="padding:12px 14px;">时间复杂度</th>
+                <th style="padding:12px 14px;">并发锁争用</th>
+                <th style="padding:12px 14px;">抗全表扫描</th>
+                <th style="padding:12px 14px;">抗频次僵死</th>
+                <th style="padding:12px 14px;">工业界代表实现</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom:1px solid var(--glass-border-subtle);">
+                <td style="padding:13px 14px; font-weight:700; color:var(--blue-main);">原生 LRU</td>
+                <td style="padding:13px 14px; font-family:var(--font-mono);">O(1)</td>
+                <td style="padding:13px 14px; color:var(--rose-main);">极高 (读命中改双链)</td>
+                <td style="padding:13px 14px; color:var(--rose-main);">极弱 (0% 穿透)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">极强 (自然时间衰减)</td>
+                <td style="padding:13px 14px;">传统教学引擎、简单缓存</td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--glass-border-subtle);">
+                <td style="padding:13px 14px; font-weight:700; color:var(--emerald-main);">原生 O(1) LFU</td>
+                <td style="padding:13px 14px; font-family:var(--font-mono);">O(1)</td>
+                <td style="padding:13px 14px; color:var(--rose-main);">高 (跨桶指针调整)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">极强 (频次壁垒隔离)</td>
+                <td style="padding:13px 14px; color:var(--rose-main);">极弱 (历史幽灵不走)</td>
+                <td style="padding:13px 14px;">学术纯粹实现</td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--glass-border-subtle);">
+                <td style="padding:13px 14px; font-weight:700;">PostgreSQL Clock</td>
+                <td style="padding:13px 14px; font-family:var(--font-mono);">O(1)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">极低 (读原子自增)</td>
+                <td style="padding:13px 14px; color:var(--amber-main);">中等 (受限缓冲圈)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">良好 (时钟循环自衰减)</td>
+                <td style="padding:13px 14px;">PostgreSQL, SQLite</td>
+              </tr>
+              <tr>
+                <td style="padding:13px 14px; font-weight:700;">InnoDB Midpoint</td>
+                <td style="padding:13px 14px; font-family:var(--font-mono);">O(1)</td>
+                <td style="padding:13px 14px; color:var(--amber-main);">中等 (分段互斥)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">极强 (1000ms 隔离)</td>
+                <td style="padding:13px 14px; color:var(--emerald-main);">极强 (Young/Old 代际隔离)</td>
+                <td style="padding:13px 14px;">MySQL InnoDB 引擎</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /* ==========================================================================
+       前端系统引擎与多层分化导航状态机 (Clean Hierarchical Nav & Simulation Engine)
+       ========================================================================== */
+
+    // --- 算法数据结构实现 ---
+    class LRUEngine {
+      constructor(cap) {
+        this.cap = cap;
+        this.frames = Array.from({ length: cap }, (_, i) => ({ id: i, page: null }));
+        this.pages = [];
+        this.hits = 0;
+        this.misses = 0;
+        this.status = 'IDLE';
+        this.lastEvicted = null;
+      }
+      access(p) {
+        this.lastEvicted = null;
+        const idx = this.pages.indexOf(p);
+        if (idx !== -1) {
+          this.hits++;
+          this.status = 'HIT';
+          this.pages.splice(idx, 1);
+          this.pages.unshift(p);
+          return { status: 'HIT', page: p };
+        } else {
+          this.misses++;
+          if (this.pages.length >= this.cap) {
+            this.status = 'EVICT';
+            const ev = this.pages.pop();
+            this.lastEvicted = ev;
+            const f = this.frames.find(x => x.page === ev);
+            if (f) f.page = p;
+          } else {
+            this.status = 'MISS';
+            const f = this.frames.find(x => x.page === null);
+            if (f) f.page = p;
+          }
+          this.pages.unshift(p);
+          return { status: this.lastEvicted ? 'EVICT' : 'MISS', page: p, evicted: this.lastEvicted };
+        }
+      }
+      hitRate() {
+        const tot = this.hits + this.misses;
+        return tot === 0 ? 0 : ((this.hits / tot) * 100).toFixed(1);
+      }
+    }
+
+    class LFUEngine {
+      constructor(cap) {
+        this.cap = cap;
+        this.frames = Array.from({ length: cap }, (_, i) => ({ id: i, page: null, freq: 0 }));
+        this.freqs = new Map();
+        this.order = [];
+        this.hits = 0;
+        this.misses = 0;
+        this.status = 'IDLE';
+        this.lastEvicted = null;
+      }
+      access(p) {
+        this.lastEvicted = null;
+        if (this.freqs.has(p)) {
+          this.hits++;
+          this.status = 'HIT';
+          const f = this.freqs.get(p) + 1;
+          this.freqs.set(p, f);
+          const frame = this.frames.find(x => x.page === p);
+          if (frame) frame.freq = f;
+          return { status: 'HIT', page: p };
+        } else {
+          this.misses++;
+          if (this.freqs.size >= this.cap) {
+            this.status = 'EVICT';
+            let minF = Math.min(...this.freqs.values());
+            const candidates = this.order.filter(x => this.freqs.get(x) === minF);
+            const ev = candidates[0];
+            this.lastEvicted = ev;
+            this.freqs.delete(ev);
+            this.order = this.order.filter(x => x !== ev);
+
+            const frame = this.frames.find(x => x.page === ev);
+            if (frame) {
+              frame.page = p;
+              frame.freq = 1;
+            }
+          } else {
+            this.status = 'MISS';
+            const frame = this.frames.find(x => x.page === null);
+            if (frame) {
+              frame.page = p;
+              frame.freq = 1;
+            }
+          }
+          this.freqs.set(p, 1);
+          this.order.push(p);
+          return { status: this.lastEvicted ? 'EVICT' : 'MISS', page: p, evicted: this.lastEvicted };
+        }
+      }
+      hitRate() {
+        const tot = this.hits + this.misses;
+        return tot === 0 ? 0 : ((this.hits / tot) * 100).toFixed(1);
+      }
+      getShelves() {
+        const map = new Map();
+        for (const [p, f] of this.freqs.entries()) {
+          if (!map.has(f)) map.set(f, []);
+          map.get(f).push(p);
+        }
+        const sorted = Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+        const minF = this.freqs.size > 0 ? Math.min(...this.freqs.values()) : 1;
+        return sorted.map(([freq, pages]) => ({ freq, pages, isMin: freq === minF }));
+      }
+    }
+
+    // --- 导航路由层级状态 ---
+    // 默认激活：模块 LRU -> 算法介绍
+    let navState = {
+      module: 'lru',     // 'lru' | 'lfu' | 'compare'
+      subtab: 'theory'   // 'theory' | 'sim' (for lru/lfu), 'arena' | 'matrix' (for compare)
+    };
+
+    const modulesConfig = {
+      lru: {
+        title: "LRU (最近最少使用) 机制深度解构",
+        sub: "时间局部性模型、哈希表与双向循环链表常数级演进",
+        subtabs: [
+          { id: 'theory', label: '算法介绍', panelId: 'panelLruTheory' },
+          { id: 'sim', label: '动画演示', panelId: 'panelLruSim' }
+        ]
+      },
+      lfu: {
+        title: "LFU (最不经常使用) 机制深度解构",
+        sub: "频次局部性模型、Ketan Shah O(1) 桶结构与同频仲裁",
+        subtabs: [
+          { id: 'theory', label: '算法介绍', panelId: 'panelLfuTheory' },
+          { id: 'sim', label: '动画演示', panelId: 'panelLfuSim' }
+        ]
+      },
+      compare: {
+        title: "LRU 与 LFU 深度对比竞技场",
+        sub: "同屏毫秒级联动推演、累计命中率赛跑与工业级评估矩阵",
+        subtabs: [
+          { id: 'arena', label: '同屏竞技', panelId: 'panelCompareArena' },
+          { id: 'matrix', label: '理论评估', panelId: 'panelCompareMatrix' }
+        ]
+      }
+    };
+
+    function updateNavigationUI() {
+      // 1. 更新左侧导航一级高亮
+      document.getElementById('navGroupLru').classList.toggle('active-group', navState.module === 'lru');
+      document.getElementById('navGroupLfu').classList.toggle('active-group', navState.module === 'lfu');
+      document.getElementById('navGroupCompare').classList.toggle('active-group', navState.module === 'compare');
+
+      // 2. 更新左侧导航二级链接高亮
+      document.getElementById('linkLruTheory').classList.toggle('active-sub', navState.module === 'lru' && navState.subtab === 'theory');
+      document.getElementById('linkLruSim').classList.toggle('active-sub', navState.module === 'lru' && navState.subtab === 'sim');
+      document.getElementById('linkLfuTheory').classList.toggle('active-sub', navState.module === 'lfu' && navState.subtab === 'theory');
+      document.getElementById('linkLfuSim').classList.toggle('active-sub', navState.module === 'lfu' && navState.subtab === 'sim');
+      document.getElementById('linkCompareArena').classList.toggle('active-sub', navState.module === 'compare' && navState.subtab === 'arena');
+      document.getElementById('linkCompareMatrix').classList.toggle('active-sub', navState.module === 'compare' && navState.subtab === 'matrix');
+
+      // 3. 更新顶部标题与副标题
+      const cfg = modulesConfig[navState.module];
+      document.getElementById('topDisplayTitle').innerText = cfg.title;
+      document.getElementById('topDisplaySub').innerText = cfg.sub;
+
+      // 4. 更新顶部二级胶囊按键标签
+      const btn1 = document.getElementById('btnSubTab1');
+      const btn2 = document.getElementById('btnSubTab2');
+      btn1.innerText = cfg.subtabs[0].label;
+      btn2.innerText = cfg.subtabs[1].label;
+      btn1.classList.toggle('active', navState.subtab === cfg.subtabs[0].id);
+      btn2.classList.toggle('active', navState.subtab === cfg.subtabs[1].id);
+
+      // 5. 切换内容容器显示
+      document.querySelectorAll('.tab-content-panel').forEach(p => p.classList.remove('active-panel'));
+      const activeSubtabObj = cfg.subtabs.find(s => s.id === navState.subtab) || cfg.subtabs[0];
+      const targetPanel = document.getElementById(activeSubtabObj.panelId);
+      if (targetPanel) targetPanel.classList.add('active-panel');
+
+      renderAllSimulators();
+    }
+
+    function setRoute(module, subtab) {
+      navState.module = module;
+      navState.subtab = subtab || modulesConfig[module].subtabs[0].id;
+      // 演示要求：任意导航跳转后动画复位至初始状态，等待点击"开始演示"
+      pause();
+      resetSim();
+      updateNavigationUI();
+    }
+
+    // 事件绑定：左侧树导航
+    document.getElementById('navGroupLru').addEventListener('click', () => setRoute('lru', 'theory'));
+    document.getElementById('linkLruTheory').addEventListener('click', () => setRoute('lru', 'theory'));
+    document.getElementById('linkLruSim').addEventListener('click', () => setRoute('lru', 'sim'));
+
+    document.getElementById('navGroupLfu').addEventListener('click', () => setRoute('lfu', 'theory'));
+    document.getElementById('linkLfuTheory').addEventListener('click', () => setRoute('lfu', 'theory'));
+    document.getElementById('linkLfuSim').addEventListener('click', () => setRoute('lfu', 'sim'));
+
+    document.getElementById('navGroupCompare').addEventListener('click', () => setRoute('compare', 'arena'));
+    document.getElementById('linkCompareArena').addEventListener('click', () => setRoute('compare', 'arena'));
+    document.getElementById('linkCompareMatrix').addEventListener('click', () => setRoute('compare', 'matrix'));
+
+    // 事件绑定：顶部胶囊切换
+    document.getElementById('btnSubTab1').addEventListener('click', () => {
+      const cfg = modulesConfig[navState.module];
+      setRoute(navState.module, cfg.subtabs[0].id);
+    });
+    document.getElementById('btnSubTab2').addEventListener('click', () => {
+      const cfg = modulesConfig[navState.module];
+      setRoute(navState.module, cfg.subtabs[1].id);
+    });
+
+    function goToLruSim() { setRoute('lru', 'sim'); }
+    function goToLfuSim() { setRoute('lfu', 'sim'); }
+
+    // 主题切换（收尾打磨：localStorage 持久化记忆用户偏好）
+    function applyTheme(target) {
+      document.documentElement.setAttribute('data-theme', target);
+      const label = document.getElementById('themeToggleLabel');
+      if (label) label.innerText = target === 'dark' ? '切换至浅色' : '切换至深色';
+      try { localStorage.setItem('buffer-pool-theme', target); } catch (err) { /* 隐私模式等场景静默忽略 */ }
+    }
+    document.getElementById('btnThemeToggle').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+    try {
+      const savedTheme = localStorage.getItem('buffer-pool-theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') applyTheme(savedTheme);
+    } catch (err) { /* 静默忽略 */ }
+
+    // --- 仿真推演状态机 ---
+    let capacity = 4;
+    let lru = new LRUEngine(capacity);
+    let lfu = new LFUEngine(capacity);
+
+    let stream = ["P1", "P2", "P3", "P4", "P1", "P2", "P5", "P1"];
+    let stepIndex = 0;
+    let isPlaying = false;
+    let timerId = null;
+
+    let baseSpeed = 1500;
+    let speedFactor = 1.0;
+    let speed = 1500;
+
+    let lastLruEvent = null;
+    let lastLfuEvent = null;
+
+    function setSpeed(factor) {
+      speedFactor = parseFloat(factor);
+      speed = Math.round(baseSpeed / speedFactor);
+      document.querySelectorAll('.speed-pill').forEach(btn => {
+        btn.classList.toggle('active', parseFloat(btn.getAttribute('data-speed')) === speedFactor);
+      });
+      if (isPlaying) {
+        clearInterval(timerId);
+        timerId = setInterval(stepNext, speed);
+      }
+    }
+
+    function renderConveyor(containerId) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+      c.innerHTML = '';
+      stream.forEach((p, idx) => {
+        const el = document.createElement('div');
+        el.className = 'stream-block';
+        if (idx === stepIndex) el.classList.add('active-req');
+        else if (idx < stepIndex) el.classList.add('passed');
+        el.innerText = p;
+        // 收尾打磨：请求块支持点击任意跳转（演示 seek）
+        el.title = '点击跳转至该步骤';
+        el.addEventListener('click', () => seekTo(idx));
+        c.appendChild(el);
+      });
+      const activeEl = c.querySelector('.stream-block.active-req');
+      if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+
+    function renderSlots(containerId, frames, lastEvent, isLFU) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+
+      // 保证 4 个物理槽位 DOM 节点持久化，避免 innerHTML 暴力重构打断 CSS 弹性动画
+      if (c.children.length !== frames.length) {
+        c.innerHTML = '';
+        frames.forEach(f => {
+          const card = document.createElement('div');
+          card.className = 'slot-card';
+          c.appendChild(card);
+        });
+      }
+
+      frames.forEach(f => {
+        const card = c.children[f.id];
+        if (!card) return;
+
+        // 清除上一轮的瞬态动画类
+        card.classList.remove('anim-hit-pulse', 'anim-slot-ingest', 'anim-slot-evict-replace', 'hit-active', 'miss-active');
+
+        if (!f.page) {
+          card.classList.add('slot-empty'); // 动效 N3：空闲槽位呼吸微光
+          card.innerHTML = `
+            <span class="slot-num-tag">SLOT ${f.id}</span>
+            <span style="font-size: 12.5px; color:var(--text-muted); font-weight:600;">[空闲槽]</span>
+          `;
+        } else {
+          card.classList.remove('slot-empty');
+          const isTarget = lastEvent && lastEvent.page === f.page;
+          if (isTarget) {
+            // 触发强力动效分流
+            if (lastEvent.status === 'HIT') {
+              void card.offsetWidth; // 触发 reflow 确保连续命中也能重启动画
+              card.classList.add('hit-active', 'anim-hit-pulse');
+            } else if (lastEvent.status === 'MISS') {
+              void card.offsetWidth;
+              card.classList.add('miss-active', 'anim-slot-ingest');
+            } else if (lastEvent.status === 'EVICT') {
+              void card.offsetWidth;
+              card.classList.add('miss-active', 'anim-slot-evict-replace');
+            }
+          }
+
+          card.innerHTML = `
+            <span class="slot-num-tag">SLOT ${f.id}</span>
+            <div class="slot-glyph">${f.page}</div>
+            <div class="slot-meta-text">${isLFU ? `Freq: ${f.freq}` : 'Pin: 1'}</div>
+          `;
+
+          // 动效 N14：被淘汰页面幽灵浮出消散
+          if (isTarget && lastEvent.status === 'EVICT' && lastEvent.evicted) {
+            const ghost = document.createElement('span');
+            ghost.className = 'evict-ghost';
+            ghost.innerText = `${lastEvent.evicted} ↟`;
+            card.appendChild(ghost);
+          }
+        }
+      });
+    }
+
+    function renderFlowRail(containerId, pages, lastEvent) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+      c.innerHTML = '';
+      if (pages.length === 0) {
+        c.innerHTML = '<span class="empty-hint">空链表 · 等待页面载入</span>';
+        return;
+      }
+      const head = document.createElement('span');
+      head.className = 'flow-cap-badge mru';
+      head.innerText = 'MRU 头部';
+      c.appendChild(head);
+
+      pages.forEach((p, i) => {
+        const box = document.createElement('div');
+        box.className = 'flow-node-box';
+        // 若该节点刚刚被访问或插入头部，赋予 MRU 飞入高能动效
+        if (i === 0 && lastEvent && lastEvent.page === p) {
+          box.classList.add('anim-mru-enter');
+        }
+        box.innerText = p;
+        c.appendChild(box);
+
+        if (i < pages.length - 1) {
+          const arr = document.createElement('span');
+          arr.className = 'flow-arrow'; // 动效 N5：链表箭头波流
+          arr.style.animationDelay = `${i * 0.14}s`;
+          arr.innerText = '⇄';
+          c.appendChild(arr);
+        }
+      });
+
+      const tail = document.createElement('span');
+      tail.className = 'flow-cap-badge tail';
+      tail.innerText = 'LRU 淘汰尾';
+      c.appendChild(tail);
+    }
+
+    function renderBuckets(containerId, shelves, lastEvent) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+      c.innerHTML = '';
+      if (shelves.length === 0) {
+        c.innerHTML = '<span class="empty-hint">暂无频次桶 · 等待页面载入</span>';
+        return;
+      }
+      shelves.forEach(sh => {
+        const item = document.createElement('div');
+        item.className = 'bucket-row-item';
+        if (sh.isMin) item.classList.add('is-min');
+
+        const isAscended = (p) => lastEvent && lastEvent.page === p && lastEvent.status === 'HIT';
+
+        item.innerHTML = `
+          <div class="bucket-tag-pill">Freq = ${sh.freq} ${sh.isMin ? '(MIN)' : ''}</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${sh.pages.map(p => `<span class="bucket-page-chip ${isAscended(p) ? 'anim-chip-ascend' : ''}">${p}</span>`).join('')}
+          </div>
+        `;
+        c.appendChild(item);
+      });
+    }
+
+    // 动效 N6：命中率数字 3D 翻牌刷新（数值变化时触发）
+    function setRateValue(id, text) {
+      const el = document.getElementById(id);
+      if (!el || el.innerText === text) return;
+      el.innerText = text;
+      el.classList.remove('anim-rate-flip');
+      void el.offsetWidth;
+      el.classList.add('anim-rate-flip');
+    }
+
+    function renderAllSimulators() {
+      // 1. 传送带
+      renderConveyor('trackLru');
+      renderConveyor('trackLfu');
+      renderConveyor('trackArena');
+
+      // 2. LRU 独立页
+      renderSlots('slotsLru', lru.frames, lastLruEvent, false);
+      renderFlowRail('railLruList', lru.pages, lastLruEvent);
+      const rLru = lru.hitRate();
+      setRateValue('valRateLru', `${rLru}%`);
+      const elStatLru = document.getElementById('statusChipLru');
+      if (elStatLru) {
+        elStatLru.className = `status-chip anim-pop ${lru.status.toLowerCase()}`;
+        elStatLru.innerText = lru.status;
+      }
+
+      // 3. LFU 独立页
+      renderSlots('slotsLfu', lfu.frames, lastLfuEvent, true);
+      renderBuckets('stackLfuBuckets', lfu.getShelves(), lastLfuEvent);
+      const rLfu = lfu.hitRate();
+      setRateValue('valRateLfu', `${rLfu}%`);
+      const elStatLfu = document.getElementById('statusChipLfu');
+      if (elStatLfu) {
+        elStatLfu.className = `status-chip anim-pop ${lfu.status.toLowerCase()}`;
+        elStatLfu.innerText = lfu.status;
+      }
+
+      // 4. 同屏竞技页
+      renderSlots('slotsArenaLru', lru.frames, lastLruEvent, false);
+      renderFlowRail('railArenaLru', lru.pages, lastLruEvent);
+      renderSlots('slotsArenaLfu', lfu.frames, lastLfuEvent, true);
+      renderBuckets('stackArenaLfu', lfu.getShelves(), lastLfuEvent);
+
+      setRateValue('valRateArenaLru', `${rLru}%`);
+      setRateValue('valRateArenaLfu', `${rLfu}%`);
+
+      const barFillLru = document.getElementById('barFillLru');
+      if (barFillLru) {
+        barFillLru.style.width = `${rLru}%`;
+        barFillLru.innerText = `${rLru}%`;
+      }
+      const barNumLru = document.getElementById('barNumLru');
+      if (barNumLru) barNumLru.innerText = `${rLru}%`;
+
+      const barFillLfu = document.getElementById('barFillLfu');
+      if (barFillLfu) {
+        barFillLfu.style.width = `${rLfu}%`;
+        barFillLfu.innerText = `${rLfu}%`;
+      }
+      const barNumLfu = document.getElementById('barNumLfu');
+      if (barNumLfu) barNumLfu.innerText = `${rLfu}%`;
+
+      // 动效 N8：领先引擎进度条呼吸增亮
+      if (barFillLru) barFillLru.classList.toggle('leading', parseFloat(rLru) > parseFloat(rLfu));
+      if (barFillLfu) barFillLfu.classList.toggle('leading', parseFloat(rLfu) > parseFloat(rLru));
+
+      // 5. 步数徽章（实时解说文案已按需求移除，演示界面更清爽）
+      const stepText = `STEP ${stepIndex} / ${stream.length}`;
+      ['stepBadgeLru', 'stepBadgeLfu', 'stepBadgeArena'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerText = stepText;
+          el.classList.remove('anim-badge-pop');
+          void el.offsetWidth;
+          el.classList.add('anim-badge-pop');
+        }
+      });
+
+      // 6. 播放按钮状态机同步
+      syncPlayButtons();
+    }
+
+    function stepNext() {
+      if (stepIndex >= stream.length) {
+        // 演示结束：停止并恢复"开始演示"按钮
+        pause();
+        syncPlayButtons();
+        return;
+      }
+      const p = stream[stepIndex];
+      stepIndex++;
+      lastLruEvent = lru.access(p);
+      lastLfuEvent = lfu.access(p);
+      renderAllSimulators();
+    }
+
+    function stepPrev() {
+      if (stepIndex <= 0) return;
+      const target = stepIndex - 1;
+      resetSim();
+      for (let i = 0; i < target; i++) {
+        lastLruEvent = lru.access(stream[i]);
+        lastLfuEvent = lfu.access(stream[i]);
+      }
+      stepIndex = target;
+      renderAllSimulators();
+    }
+
+    // 收尾打磨：点击请求流块任意跳转（seek），便于讲解时回放任意一步
+    function seekTo(idx) {
+      if (idx < 0 || idx > stream.length) return;
+      pause();
+      resetSim();
+      for (let i = 0; i < idx; i++) {
+        lastLruEvent = lru.access(stream[i]);
+        lastLfuEvent = lfu.access(stream[i]);
+      }
+      stepIndex = idx;
+      renderAllSimulators();
+    }
+
+    function resetSim() {
+      lru = new LRUEngine(capacity);
+      lfu = new LFUEngine(capacity);
+      stepIndex = 0;
+      lastLruEvent = null;
+      lastLfuEvent = null;
+      renderAllSimulators();
+    }
+
+    // 播放按钮状态机：初始/已结束 -> "开始演示"；播放中 -> "暂停演示"；中途暂停 -> "继续演示"
+    function syncPlayButtons() {
+      const text = isPlaying ? "暂停演示" : (stepIndex > 0 && stepIndex < stream.length ? "继续演示" : "开始演示");
+      ['btnLruPlay', 'btnLfuPlay', 'btnArenaPlay'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = text;
+      });
+    }
+
+    function play() {
+      if (isPlaying) return;
+      if (stepIndex >= stream.length) resetSim(); // 结束后重新开始
+      isPlaying = true;
+      syncPlayButtons();
+      timerId = setInterval(stepNext, speed);
+    }
+
+    function pause() {
+      if (!isPlaying) return;
+      isPlaying = false;
+      clearInterval(timerId);
+      syncPlayButtons();
+    }
+
+    function togglePlay() {
+      if (isPlaying) pause();
+      else play();
+    }
+
+    function triggerPreset(type) {
+      if (type === 'POLLUTION') {
+        stream = ["Hot1", "Hot2", "Hot3", "Hot1", "Scan1", "Scan2", "Scan3", "Scan4", "Hot1", "Hot2"];
+        setRoute('lru', 'sim');
+      } else if (type === 'SCLEROSIS') {
+        stream = ["Ghost", "Ghost", "Ghost", "Ghost", "W1", "W2", "W3", "W4", "W1", "W2"];
+        setRoute('lfu', 'sim');
+      }
+      const inputLru = document.getElementById('inputLruStream');
+      if (inputLru) inputLru.value = stream.join(', ');
+      const inputLfu = document.getElementById('inputLfuStream');
+      if (inputLfu) inputLfu.value = stream.join(', ');
+      resetSim();
+      pause();
+      play();
+    }
+
+    // 绑定倍速调节按钮
+    document.querySelectorAll('.speed-pill').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const factor = e.currentTarget.getAttribute('data-speed');
+        setSpeed(factor);
+      });
+    });
+
+    // 绑定各视图控制按键
+    ['btnLruPlay', 'btnLfuPlay', 'btnArenaPlay'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', togglePlay);
+    });
+    ['btnLruStepNext', 'btnLfuStepNext', 'btnArenaStepNext'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => { pause(); stepNext(); });
+    });
+    ['btnLruStepPrev', 'btnLfuStepPrev', 'btnArenaStepPrev'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => { pause(); stepPrev(); });
+    });
+    ['btnLruReset', 'btnLfuReset', 'btnArenaReset'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => { pause(); resetSim(); });
+    });
+
+    ['btnLoadLruStream', 'btnLoadLfuStream', 'btnLoadArenaStream'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => {
+        const inputId = id === 'btnLoadLruStream' ? 'inputLruStream' : (id === 'btnLoadLfuStream' ? 'inputLfuStream' : 'inputArenaStream');
+        const inputEl = document.getElementById(inputId);
+        const parts = inputEl.value.split(/[,，\s]+/).map(s => s.trim()).filter(s => s.length > 0);
+        if (parts.length > 0) {
+          stream = parts;
+          resetSim();
+          pause();
+          play();
+        } else {
+          // 收尾打磨：空输入抖动提示，而非静默忽略
+          inputEl.classList.remove('anim-input-shake');
+          void inputEl.offsetWidth;
+          inputEl.classList.add('anim-input-shake');
+        }
+      });
+    });
+
+    // 收尾打磨：输入框内按 Enter 直接载入
+    [['inputLruStream', 'btnLoadLruStream'], ['inputLfuStream', 'btnLoadLfuStream'], ['inputArenaStream', 'btnLoadArenaStream']].forEach(([inputId, btnId]) => {
+      const inputEl = document.getElementById(inputId);
+      if (inputEl) inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.getElementById(btnId).click();
+      });
+    });
+
+    // 动效 N12：全局按钮与导航项点击涟漪扩散
+    document.addEventListener('click', (e) => {
+      const host = e.target.closest('button, .nav-sub-item, .nav-group-title');
+      if (!host) return;
+      const rect = host.getBoundingClientRect();
+      const d = Math.max(rect.width, rect.height) * 1.15;
+      const ink = document.createElement('span');
+      ink.className = 'ripple-ink';
+      ink.style.width = ink.style.height = `${d}px`;
+      ink.style.left = `${e.clientX - rect.left - d / 2}px`;
+      ink.style.top = `${e.clientY - rect.top - d / 2}px`;
+      host.appendChild(ink);
+      setTimeout(() => ink.remove(), 620);
+    });
+
+    // 收尾打磨：导航项键盘可达性（Enter / Space 触发跳转）
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const t = e.target.closest ? e.target.closest('.nav-sub-item, .nav-group-title') : null;
+      if (t) { e.preventDefault(); t.click(); }
+    });
+
+    // 默认进入网页首个界面：LRU 算法介绍（演示处于初始复位状态，不自动播放，等待"开始演示"）
+    window.addEventListener('DOMContentLoaded', () => {
+      setRoute('lru', 'theory');
+    });
+
+    /* ==========================================================================
+       Antigravity 鼠标彩色径向粒子涟漪背景引擎 (OAuth-Callback Style)
+       ========================================================================== */
+    (() => {
+      const canvas = document.getElementById('agRippleCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const cfg = {
+        ringRadius: 240,
+        bandWidth: 130,
+        displacement: 26,
+        spacing: 25,
+        followEase: 0.065
+      };
+
+      let w = 0, h = 0, dpr = 1;
+      let particles = [];
+      const pointer = {
+        tx: window.innerWidth * 0.55,
+        ty: window.innerHeight * 0.5,
+        cx: window.innerWidth * 0.55,
+        cy: window.innerHeight * 0.5,
+        active: false
+      };
+
+      const SPECTRUM = [
+        [59, 130, 246],
+        [99, 102, 241],
+        [147, 51, 234],
+        [219, 39, 119],
+        [234, 67, 53],
+        [245, 158, 11],
+        [59, 130, 246]
+      ];
+
+      function sampleSpectrum(norm) {
+        const scaled = ((norm % 1) + 1) % 1 * (SPECTRUM.length - 1);
+        const i = Math.floor(scaled);
+        const f = scaled - i;
+        const c0 = SPECTRUM[i], c1 = SPECTRUM[i + 1];
+        return [
+          Math.round(c0[0] + (c1[0] - c0[0]) * f),
+          Math.round(c0[1] + (c1[1] - c0[1]) * f),
+          Math.round(c0[2] + (c1[2] - c0[2]) * f)
+        ];
+      }
+
+      function buildParticles() {
+        particles = [];
+        const step = cfg.spacing;
+        const cols = Math.ceil(w / step) + 2;
+        const rows = Math.ceil(h / step) + 2;
+        for (let r = -1; r < rows; r++) {
+          for (let c = -1; c < cols; c++) {
+            const ox = (r % 2) * (step * 0.5);
+            particles.push({
+              bx: c * step + ox + (Math.random() - 0.5) * step * 0.65,
+              by: r * step + (Math.random() - 0.5) * step * 0.65,
+              phase: Math.random() * Math.PI * 2,
+              speed: 0.4 + Math.random() * 0.6
+            });
+          }
+        }
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!pointer.active) {
+          pointer.tx = w * 0.55;
+          pointer.ty = h * 0.5;
+          pointer.cx = pointer.tx;
+          pointer.cy = pointer.ty;
+        }
+        buildParticles();
+      }
+
+      function render(now) {
+        const t = now * 0.001;
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+        if (!pointer.active) {
+          pointer.tx = w * 0.55 + Math.cos(t * 0.45) * 42;
+          pointer.ty = h * 0.5 + Math.sin(t * 0.35) * 28;
+        }
+        pointer.cx += (pointer.tx - pointer.cx) * cfg.followEase;
+        pointer.cy += (pointer.ty - pointer.cy) * cfg.followEase;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const R = cfg.ringRadius;
+        const halfBand = cfg.bandWidth;
+        const dotColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.20)';
+        const colorRot = t * 0.04;
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const ox = p.bx + Math.cos(t * p.speed + p.phase) * 2.0;
+          const oy = p.by + Math.sin(t * p.speed * 0.9 + p.phase) * 2.0;
+
+          const dx = ox - pointer.cx;
+          const dy = oy - pointer.cy;
+          const dist = Math.hypot(dx, dy);
+          const norm = (dist - R) / halfBand;
+          const intensity = Math.exp(-(norm * norm) * 2.2);
+
+          if (intensity < 0.04) {
+            ctx.fillStyle = dotColor;
+            ctx.beginPath();
+            ctx.arc(ox, oy, 1.05, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+
+          const angle = Math.atan2(dy, dx);
+          const ux = dist > 0.001 ? dx / dist : 1;
+          const uy = dist > 0.001 ? dy / dist : 0;
+          const disp = intensity * cfg.displacement;
+          const px = ox + ux * disp;
+          const py = oy + uy * disp;
+
+          const [r, g, b] = sampleSpectrum(angle / (Math.PI * 2) + 0.25 + colorRot);
+          const dashLen = 1.8 + intensity * 8.5;
+          const alpha = (isDark ? 0.28 : 0.22) + intensity * 0.78;
+
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.2 + intensity * 1.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(px - ux * (dashLen * 0.5), py - uy * (dashLen * 0.5));
+          ctx.lineTo(px + ux * (dashLen * 0.5), py + uy * (dashLen * 0.5));
+          ctx.stroke();
+        }
+
+        if (!reducedMotion) requestAnimationFrame(render);
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        pointer.active = true;
+        pointer.tx = e.clientX;
+        pointer.ty = e.clientY;
+      }, { passive: true });
+
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 0) {
+          pointer.active = true;
+          pointer.tx = e.touches[0].clientX;
+          pointer.ty = e.touches[0].clientY;
+        }
+      }, { passive: true });
+
+      window.addEventListener('mouseleave', () => { pointer.active = false; });
+      window.addEventListener('resize', resize);
+
+      resize();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
