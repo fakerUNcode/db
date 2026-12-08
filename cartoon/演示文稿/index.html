@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="数据库缓冲池页面置换机制：LRU、LFU 与双引擎同屏对比交互动画展台。">
-  <title>缓冲池页面置换：LRU 与 LFU 交互动画</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231d4ed8'/%3E%3Crect x='13' y='19' width='38' height='10' rx='5' fill='white' opacity='0.96'/%3E%3Crect x='13' y='35' width='26' height='10' rx='5' fill='%2334d399' opacity='0.96'/%3E%3C/svg%3E">
+  <meta name="description" content="数据库缓冲池页面置换机制：LRU 与 LFU 精炼原理介绍、交互动画演示与同屏对比。">
+  <title>缓冲池页面置换：LRU 与 LFU 交互演示</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231A73E8'/%3E%3Crect x='14' y='20' width='36' height='9' rx='4.5' fill='white' opacity='0.96'/%3E%3Crect x='14' y='35' width='24' height='9' rx='4.5' fill='%23A8C7FA'/%3E%3C/svg%3E">
   <script>
     (function () {
       try {
@@ -24,86 +24,72 @@
   </script>
   <style>
     /* ==========================================================================
-       DESIGN.md — 画廊质感分层微光展台 (Gallery Slate & Luminous Horizon)
-       - 仅 3 个主板块：1. LRU / 2. LFU / 3. 算法对比
-       - 原理介绍收敛为轻量 <dialog> 弹窗一笔带过
-       - 严禁液态玻璃与光标粒子；仅悬浮顶栏与弹窗遮罩使用局部高斯模糊
+       tech-orator · Gemini 风格令牌 (Warm Off-White + Soft Sky-Blue Glow)
+       - 浅色：#FAF9F6 暖白画布 + #F0F4F9 柔和外壳 + #FFFFFF 纯净面板 + #1A73E8 天蓝主色
+       - 深色：#131314 深炭画布 + #1E1F20 / #282A2C 表面 + #8AB4F8 柔蓝主色
+       - 仅悬浮导航与分段胶囊使用局部高斯模糊；严禁液态玻璃与光标粒子
        ========================================================================== */
 
     :root {
       color-scheme: light dark;
 
-      /* 浅色：温润石灰岩画廊底 + 纯白陶瓷展台 + 强反差墨色 */
-      --bg-page: #efece6;
-      --bg-grid: rgba(29, 78, 216, 0.045);
-      --glow-a: rgba(29, 78, 216, 0.16);
-      --glow-b: rgba(4, 120, 87, 0.13);
-      --glow-c: rgba(217, 119, 6, 0.07);
+      --bg-page: #FAF9F6;
+      --bg-shell: #F0F4F9;
+      --bg-grid-line: rgba(26, 115, 232, 0.04);
 
       --surface-blur: rgba(255, 255, 255, 0.80);
-      --surface-card: #ffffff;
-      --surface-elevated: #ffffff;
-      --surface-band: #f7f5f0;
-      --surface-recessed: #e6e2d9;
-      --surface-ink-band: #141925;
-      --surface-ink-text: #f8fafc;
-      --surface-ink-sub: #a8b4c9;
+      --surface-card: #FFFFFF;
+      --surface-elevated: #FFFFFF;
+      --surface-recessed: #EEF3FA;
+      --border-subtle: #E3E5E8;
+      --border-strong: #C9CFD8;
 
-      --border-subtle: #ded9ce;
-      --border-strong: #c5beb0;
-      --hairline-top: rgba(255, 255, 255, 0.95);
+      --text-main: #1F1F1F;
+      --text-sub: #444746;
+      --text-muted: #6E7275;
+      --text-on-accent: #FFFFFF;
 
-      --text-main: #12161f;
-      --text-sub: #465062;
-      --text-muted: #6c7688;
-      --text-on-accent: #ffffff;
+      --accent-main: #1A73E8;
+      --accent-deep: #0B57D0;
+      --accent-soft: #EDF4FF;
+      --accent-border: rgba(26, 115, 232, 0.28);
+      --accent-glow: rgba(168, 199, 250, 0.34);
 
-      --blue-main: #1d4ed8;
-      --blue-bright: #2563eb;
-      --blue-soft: #eff6ff;
-      --blue-border: rgba(29, 78, 216, 0.30);
-      --blue-glow: rgba(37, 99, 235, 0.24);
+      --lfu-main: #137333;
+      --lfu-deep: #0D652D;
+      --lfu-soft: #E6F4EA;
+      --lfu-border: rgba(19, 115, 51, 0.28);
+      --lfu-glow: rgba(19, 115, 51, 0.16);
 
-      --emerald-main: #047857;
-      --emerald-bright: #059669;
-      --emerald-soft: #ecfdf5;
-      --emerald-border: rgba(4, 120, 87, 0.30);
-      --emerald-glow: rgba(5, 150, 105, 0.24);
+      --warn-main: #B06000;
+      --warn-soft: #FEF7E0;
+      --warn-border: rgba(176, 96, 0, 0.28);
 
-      --amber-main: #b45309;
-      --amber-bright: #d97706;
-      --amber-soft: #fffbeb;
-      --amber-border: rgba(217, 119, 6, 0.34);
+      --danger-main: #C5221F;
+      --danger-soft: #FCE8E6;
+      --danger-border: rgba(197, 34, 31, 0.28);
 
-      --rose-main: #be123c;
-      --rose-bright: #e11d48;
-      --rose-soft: #fff1f2;
-      --rose-border: rgba(225, 29, 72, 0.34);
+      --zombie-main: #7627BB;
+      --zombie-soft: #F3E8FD;
+      --zombie-border: rgba(118, 39, 187, 0.28);
 
-      --violet-main: #6d28d9;
-      --violet-soft: #f5f3ff;
-      --violet-border: rgba(109, 40, 217, 0.32);
-
-      --shadow-stage:
-        0 1px 2px rgba(15, 23, 42, 0.06),
-        0 24px 56px -24px rgba(15, 23, 42, 0.18),
-        inset 0 1px 0 var(--hairline-top);
-      --shadow-dock:
-        0 1px 2px rgba(15, 23, 42, 0.07),
-        0 18px 40px -16px rgba(15, 23, 42, 0.16),
-        inset 0 1px 0 var(--hairline-top);
+      --shadow-card:
+        0 8px 26px -14px rgba(15, 23, 42, 0.10),
+        0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-float:
+        0 14px 36px -12px rgba(26, 115, 232, 0.18),
+        0 2px 8px rgba(15, 23, 42, 0.06);
       --shadow-slot:
-        0 1px 2px rgba(15, 23, 42, 0.06),
-        0 10px 22px -12px rgba(15, 23, 42, 0.16),
-        inset 0 1px 0 var(--hairline-top);
+        0 4px 14px -8px rgba(15, 23, 42, 0.12),
+        0 1px 2px rgba(15, 23, 42, 0.04);
       --recess-inner-shadow:
-        inset 1.5px 2.5px 7px rgba(15, 23, 42, 0.09),
+        inset 1.5px 2px 6px rgba(15, 23, 42, 0.08),
         inset -1px -1px 2px rgba(255, 255, 255, 0.85);
 
-      --radius-sm: 9px;
-      --radius-md: 14px;
-      --radius-lg: 20px;
-      --radius-xl: 26px;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-xl: 28px;
       --radius-pill: 9999px;
 
       --font-main: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -111,9 +97,7 @@
       --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
       --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-      --grain-svg: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.036'/%3E%3C/svg%3E");
-
-      --scrollbar-thumb: rgba(108, 118, 136, 0.34);
+      --scrollbar-thumb: rgba(110, 114, 117, 0.32);
       --scrollbar-track: transparent;
     }
 
@@ -122,142 +106,118 @@
 
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
-        --bg-page: #080b12;
-        --bg-grid: rgba(96, 165, 250, 0.06);
-        --glow-a: rgba(59, 130, 246, 0.22);
-        --glow-b: rgba(16, 185, 129, 0.17);
-        --glow-c: rgba(245, 158, 11, 0.09);
+        --bg-page: #131314;
+        --bg-shell: #1E1F20;
+        --bg-grid-line: rgba(168, 199, 250, 0.04);
 
-        --surface-blur: rgba(17, 22, 34, 0.84);
-        --surface-card: #111622;
-        --surface-elevated: #182031;
-        --surface-band: #0d121c;
-        --surface-recessed: #06090f;
-        --surface-ink-band: #0b0f18;
-        --surface-ink-text: #f8fafc;
-        --surface-ink-sub: #94a3b8;
+        --surface-blur: rgba(30, 31, 32, 0.82);
+        --surface-card: #1E1F20;
+        --surface-elevated: #282A2C;
+        --surface-recessed: #131314;
+        --border-subtle: rgba(227, 227, 227, 0.12);
+        --border-strong: rgba(227, 227, 227, 0.22);
 
-        --border-subtle: rgba(226, 232, 240, 0.10);
-        --border-strong: rgba(226, 232, 240, 0.19);
-        --hairline-top: rgba(255, 255, 255, 0.08);
+        --text-main: #E3E3E3;
+        --text-sub: #C4C7C5;
+        --text-muted: #9AA0A6;
+        --text-on-accent: #062E6F;
 
-        --text-main: #f1f5f9;
-        --text-sub: #b4bfd0;
-        --text-muted: #7f8ea6;
+        --accent-main: #8AB4F8;
+        --accent-deep: #A8C7FA;
+        --accent-soft: rgba(138, 180, 248, 0.14);
+        --accent-border: rgba(138, 180, 248, 0.34);
+        --accent-glow: rgba(138, 180, 248, 0.16);
 
-        --blue-main: #60a5fa;
-        --blue-bright: #3b82f6;
-        --blue-soft: rgba(96, 165, 250, 0.15);
-        --blue-border: rgba(96, 165, 250, 0.36);
-        --blue-glow: rgba(59, 130, 246, 0.30);
+        --lfu-main: #81C995;
+        --lfu-deep: #A8DAB5;
+        --lfu-soft: rgba(129, 201, 149, 0.14);
+        --lfu-border: rgba(129, 201, 149, 0.34);
+        --lfu-glow: rgba(129, 201, 149, 0.18);
 
-        --emerald-main: #34d399;
-        --emerald-bright: #10b981;
-        --emerald-soft: rgba(52, 211, 153, 0.15);
-        --emerald-border: rgba(52, 211, 153, 0.36);
-        --emerald-glow: rgba(16, 185, 129, 0.30);
+        --warn-main: #FDD663;
+        --warn-soft: rgba(253, 214, 99, 0.14);
+        --warn-border: rgba(253, 214, 99, 0.34);
 
-        --amber-main: #fbbf24;
-        --amber-bright: #f59e0b;
-        --amber-soft: rgba(251, 191, 36, 0.15);
-        --amber-border: rgba(251, 191, 36, 0.38);
+        --danger-main: #F28B82;
+        --danger-soft: rgba(242, 139, 130, 0.14);
+        --danger-border: rgba(242, 139, 130, 0.34);
 
-        --rose-main: #fb7185;
-        --rose-bright: #f43f5e;
-        --rose-soft: rgba(251, 113, 133, 0.16);
-        --rose-border: rgba(251, 113, 133, 0.38);
+        --zombie-main: #C58AF9;
+        --zombie-soft: rgba(197, 138, 249, 0.14);
+        --zombie-border: rgba(197, 138, 249, 0.34);
 
-        --violet-main: #a78bfa;
-        --violet-soft: rgba(167, 139, 250, 0.16);
-        --violet-border: rgba(167, 139, 250, 0.38);
-
-        --shadow-stage:
-          0 1px 2px rgba(0, 0, 0, 0.45),
-          0 28px 64px -22px rgba(0, 0, 0, 0.78),
-          inset 0 1px 0 var(--hairline-top);
-        --shadow-dock:
-          0 1px 3px rgba(0, 0, 0, 0.50),
-          0 20px 48px -16px rgba(0, 0, 0, 0.82),
-          inset 0 1px 0 var(--hairline-top);
+        --shadow-card:
+          0 12px 30px -14px rgba(0, 0, 0, 0.55),
+          0 1px 3px rgba(0, 0, 0, 0.32);
+        --shadow-float:
+          0 16px 40px -12px rgba(0, 0, 0, 0.65),
+          0 0 0 1px rgba(138, 180, 248, 0.22);
         --shadow-slot:
-          0 1px 2px rgba(0, 0, 0, 0.45),
-          0 12px 26px -12px rgba(0, 0, 0, 0.68),
-          inset 0 1px 0 var(--hairline-top);
+          0 8px 20px -10px rgba(0, 0, 0, 0.52),
+          0 1px 2px rgba(0, 0, 0, 0.32);
         --recess-inner-shadow:
-          inset 2px 3px 9px rgba(0, 0, 0, 0.68),
-          inset -1px -1px 2px rgba(255, 255, 255, 0.04);
+          inset 2px 3px 8px rgba(0, 0, 0, 0.60),
+          inset -1px -1px 2px rgba(255, 255, 255, 0.05);
 
-        --scrollbar-thumb: rgba(148, 163, 184, 0.30);
+        --scrollbar-thumb: rgba(154, 160, 166, 0.30);
       }
     }
 
     [data-theme="dark"] {
-      --bg-page: #080b12;
-      --bg-grid: rgba(96, 165, 250, 0.06);
-      --glow-a: rgba(59, 130, 246, 0.22);
-      --glow-b: rgba(16, 185, 129, 0.17);
-      --glow-c: rgba(245, 158, 11, 0.09);
+      --bg-page: #131314;
+      --bg-shell: #1E1F20;
+      --bg-grid-line: rgba(168, 199, 250, 0.04);
 
-      --surface-blur: rgba(17, 22, 34, 0.84);
-      --surface-card: #111622;
-      --surface-elevated: #182031;
-      --surface-band: #0d121c;
-      --surface-recessed: #06090f;
-      --surface-ink-band: #0b0f18;
-      --surface-ink-text: #f8fafc;
-      --surface-ink-sub: #94a3b8;
+      --surface-blur: rgba(30, 31, 32, 0.82);
+      --surface-card: #1E1F20;
+      --surface-elevated: #282A2C;
+      --surface-recessed: #131314;
+      --border-subtle: rgba(227, 227, 227, 0.12);
+      --border-strong: rgba(227, 227, 227, 0.22);
 
-      --border-subtle: rgba(226, 232, 240, 0.10);
-      --border-strong: rgba(226, 232, 240, 0.19);
-      --hairline-top: rgba(255, 255, 255, 0.08);
+      --text-main: #E3E3E3;
+      --text-sub: #C4C7C5;
+      --text-muted: #9AA0A6;
+      --text-on-accent: #062E6F;
 
-      --text-main: #f1f5f9;
-      --text-sub: #b4bfd0;
-      --text-muted: #7f8ea6;
+      --accent-main: #8AB4F8;
+      --accent-deep: #A8C7FA;
+      --accent-soft: rgba(138, 180, 248, 0.14);
+      --accent-border: rgba(138, 180, 248, 0.34);
+      --accent-glow: rgba(138, 180, 248, 0.16);
 
-      --blue-main: #60a5fa;
-      --blue-bright: #3b82f6;
-      --blue-soft: rgba(96, 165, 250, 0.15);
-      --blue-border: rgba(96, 165, 250, 0.36);
-      --blue-glow: rgba(59, 130, 246, 0.30);
+      --lfu-main: #81C995;
+      --lfu-deep: #A8DAB5;
+      --lfu-soft: rgba(129, 201, 149, 0.14);
+      --lfu-border: rgba(129, 201, 149, 0.34);
+      --lfu-glow: rgba(129, 201, 149, 0.18);
 
-      --emerald-main: #34d399;
-      --emerald-bright: #10b981;
-      --emerald-soft: rgba(52, 211, 153, 0.15);
-      --emerald-border: rgba(52, 211, 153, 0.36);
-      --emerald-glow: rgba(16, 185, 129, 0.30);
+      --warn-main: #FDD663;
+      --warn-soft: rgba(253, 214, 99, 0.14);
+      --warn-border: rgba(253, 214, 99, 0.34);
 
-      --amber-main: #fbbf24;
-      --amber-bright: #f59e0b;
-      --amber-soft: rgba(251, 191, 36, 0.15);
-      --amber-border: rgba(251, 191, 36, 0.38);
+      --danger-main: #F28B82;
+      --danger-soft: rgba(242, 139, 130, 0.14);
+      --danger-border: rgba(242, 139, 130, 0.34);
 
-      --rose-main: #fb7185;
-      --rose-bright: #f43f5e;
-      --rose-soft: rgba(251, 113, 133, 0.16);
-      --rose-border: rgba(251, 113, 133, 0.38);
+      --zombie-main: #C58AF9;
+      --zombie-soft: rgba(197, 138, 249, 0.14);
+      --zombie-border: rgba(197, 138, 249, 0.34);
 
-      --violet-main: #a78bfa;
-      --violet-soft: rgba(167, 139, 250, 0.16);
-      --violet-border: rgba(167, 139, 250, 0.38);
-
-      --shadow-stage:
-        0 1px 2px rgba(0, 0, 0, 0.45),
-        0 28px 64px -22px rgba(0, 0, 0, 0.78),
-        inset 0 1px 0 var(--hairline-top);
-      --shadow-dock:
-        0 1px 3px rgba(0, 0, 0, 0.50),
-        0 20px 48px -16px rgba(0, 0, 0, 0.82),
-        inset 0 1px 0 var(--hairline-top);
+      --shadow-card:
+        0 12px 30px -14px rgba(0, 0, 0, 0.55),
+        0 1px 3px rgba(0, 0, 0, 0.32);
+      --shadow-float:
+        0 16px 40px -12px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(138, 180, 248, 0.22);
       --shadow-slot:
-        0 1px 2px rgba(0, 0, 0, 0.45),
-        0 12px 26px -12px rgba(0, 0, 0, 0.68),
-        inset 0 1px 0 var(--hairline-top);
+        0 8px 20px -10px rgba(0, 0, 0, 0.52),
+        0 1px 2px rgba(0, 0, 0, 0.32);
       --recess-inner-shadow:
-        inset 2px 3px 9px rgba(0, 0, 0, 0.68),
-        inset -1px -1px 2px rgba(255, 255, 255, 0.04);
+        inset 2px 3px 8px rgba(0, 0, 0, 0.60),
+        inset -1px -1px 2px rgba(255, 255, 255, 0.05);
 
-      --scrollbar-thumb: rgba(148, 163, 184, 0.30);
+      --scrollbar-thumb: rgba(154, 160, 166, 0.30);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -279,61 +239,47 @@
       background-color: var(--bg-page);
       color: var(--text-main);
       font-family: var(--font-main);
-      line-height: 1.55;
+      line-height: 1.6;
       min-height: 100vh;
       overflow-x: clip;
       position: relative;
       -webkit-font-smoothing: antialiased;
-      transition: background-color 0.28s var(--ease-out), color 0.28s var(--ease-out);
+      transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out);
     }
 
-    /* ==========================================================================
-       分层微光影棚背板 (Ambient Horizon Glow + Masked Grid + Fine Grain)
-       ========================================================================== */
-    .depth-plane {
+    /* Gemini 柔和天蓝顶光背板 + 极淡栅格 */
+    .gemini-backdrop {
       position: fixed;
       inset: 0;
       pointer-events: none;
       z-index: 0;
       background-image:
-        radial-gradient(ellipse 52% 44% at 18% -8%, var(--glow-a), transparent 72%),
-        radial-gradient(ellipse 50% 42% at 84% -6%, var(--glow-b), transparent 72%),
-        radial-gradient(ellipse 46% 32% at 50% 105%, var(--glow-c), transparent 70%),
-        var(--grain-svg);
-    }
-
-    .depth-grid {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      background-image:
-        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
-      background-size: 56px 56px;
-      mask-image: radial-gradient(ellipse 80% 70% at 50% 24%, #000 28%, transparent 92%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 24%, #000 28%, transparent 92%);
+        radial-gradient(ellipse 62% 44% at 50% -10%, var(--accent-glow), transparent 72%),
+        radial-gradient(ellipse 38% 30% at 86% 4%, var(--lfu-glow), transparent 70%),
+        linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 52px 52px, 52px 52px;
     }
 
     /* ==========================================================================
-       顶部悬浮高斯模糊三板块导航 (Floating Pill Dock — 全宽画廊居中格局)
+       居中主框架 + 悬浮高斯模糊 Gemini 胶囊顶栏
        ========================================================================== */
-    .shell {
+    .app-wrap {
       position: relative;
       z-index: 10;
-      max-width: 1220px;
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 18px 24px 56px 24px;
+      padding: 16px 24px 48px 24px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 16px;
     }
 
-    @media (max-width: 680px) { .shell { padding: 12px 12px 44px 12px; gap: 14px; } }
+    @media (max-width: 680px) { .app-wrap { padding: 12px 12px 36px 12px; gap: 12px; } }
 
-    .top-dock {
+    .top-bar {
       position: sticky;
-      top: 14px;
+      top: 12px;
       z-index: 90;
       background: var(--surface-blur);
       border: 1px solid var(--border-subtle);
@@ -342,48 +288,44 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      box-shadow: var(--shadow-dock);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
+      gap: 12px;
+      box-shadow: var(--shadow-float);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
     }
 
-    @media (max-width: 780px) {
-      .top-dock {
-        border-radius: var(--radius-lg);
-        flex-wrap: wrap;
-        justify-content: center;
-        padding: 10px 12px;
-      }
+    @media (max-width: 820px) {
+      .top-bar { border-radius: var(--radius-lg); flex-wrap: wrap; justify-content: center; padding: 10px 12px; }
     }
 
-    .dock-brand {
+    .brand-slot {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       white-space: nowrap;
     }
 
-    .brand-mark {
-      width: 26px;
-      height: 26px;
+    .brand-spark {
+      width: 24px;
+      height: 24px;
       border-radius: 8px;
-      background: var(--surface-ink-band);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
+      color: var(--accent-main);
     }
 
-    .brand-name {
+    .brand-text {
       font-size: 14.5px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       color: var(--text-main);
     }
 
-    /* 三主板块切换轨：1. LRU / 2. LFU / 3. 算法对比 */
-    .module-rail {
+    /* 三主板块导航：1. LRU -> 2. LFU -> 3. 算法对比 */
+    .nav-pill-well {
       background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-pill);
@@ -394,197 +336,270 @@
       box-shadow: var(--recess-inner-shadow);
     }
 
-    .module-pill {
+    .nav-pill {
       background: transparent;
       border: 1px solid transparent;
       color: var(--text-sub);
-      padding: 7px 18px;
+      padding: 6px 16px;
       border-radius: var(--radius-pill);
       font-size: 13.5px;
-      font-weight: 700;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       white-space: nowrap;
       transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
 
-    .module-pill:hover { color: var(--text-main); }
+    .nav-pill:hover { color: var(--text-main); }
+    .nav-pill .idx { font-family: var(--font-mono); font-size: 11px; opacity: 0.65; }
 
-    .module-num {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 800;
-      opacity: 0.65;
+    .nav-pill.active {
+      background: var(--surface-elevated);
+      color: var(--accent-main);
+      border-color: var(--border-subtle);
+      box-shadow: var(--shadow-slot);
+      font-weight: 700;
+    }
+    .nav-pill.active[data-mod="lfu"] { color: var(--lfu-main); }
+    .nav-pill.active[data-mod="compare"] { color: var(--text-main); }
+
+    .bar-right { display: flex; align-items: center; gap: 8px; }
+
+    /* 二级分页胶囊（算法介绍 / 动画演示；同屏对比 / 核心对照） */
+    .subtab-well {
+      background: var(--surface-recessed);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      padding: 3px;
+      display: inline-flex;
+      gap: 2px;
+      box-shadow: var(--recess-inner-shadow);
     }
 
-    .module-pill.active {
+    .subtab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-sub);
+      padding: 5px 13px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .subtab-btn:hover { color: var(--text-main); }
+    .subtab-btn.active {
       background: var(--surface-elevated);
       color: var(--text-main);
       border-color: var(--border-subtle);
       box-shadow: var(--shadow-slot);
+      font-weight: 700;
     }
 
-    .module-pill.active[data-mod="lru"] { color: var(--blue-main); }
-    .module-pill.active[data-mod="lfu"] { color: var(--emerald-main); }
-    .module-pill.active[data-mod="compare"] { color: var(--text-main); }
-
-    .dock-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .dock-btn {
+    .theme-pill {
       background: var(--surface-elevated);
-      border: 1px solid var(--border-strong);
+      border: 1px solid var(--border-subtle);
       color: var(--text-sub);
-      padding: 6px 13px;
+      padding: 6px 12px;
       border-radius: var(--radius-pill);
       font-size: 12.5px;
-      font-weight: 700;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 5px;
       white-space: nowrap;
-      transition: transform 0.2s var(--ease-spring), border-color 0.18s ease, color 0.18s ease;
+      transition: transform 0.2s var(--ease-spring), border-color 0.16s ease, color 0.16s ease;
     }
-
-    .dock-btn:hover { color: var(--text-main); border-color: var(--blue-main); transform: translateY(-1px); }
-    .dock-btn:active { transform: translateY(1px) scale(0.98); }
-    .dock-btn.hidden { display: none; }
+    .theme-pill:hover { color: var(--text-main); border-color: var(--accent-main); transform: translateY(-1px); }
+    .theme-pill:active { transform: translateY(1px) scale(0.98); }
 
     /* ==========================================================================
-       主展台容器（极简 Sculpted Stage + 顶部双色极细发丝光边）
+       Gemini 柔和外壳 (Chat-Shell Style #F0F4F9) 与纯净哑光面板
        ========================================================================== */
-    .stage-panel { display: none; flex-direction: column; gap: 16px; animation: stageReveal 0.28s var(--ease-out); }
-    .stage-panel.active { display: flex; }
+    .view-panel { display: none; flex-direction: column; gap: 14px; animation: fadeRise 0.24s var(--ease-out); }
+    .view-panel.active { display: flex; }
 
-    @keyframes stageReveal {
-      from { opacity: 0; transform: translateY(8px); }
+    @keyframes fadeRise {
+      from { opacity: 0; transform: translateY(6px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .exhibit-stage {
-      background: var(--surface-card);
+    .gemini-shell {
+      background: var(--bg-shell);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-xl);
-      box-shadow: var(--shadow-stage);
-      overflow: hidden;
-      position: relative;
-    }
-
-    .exhibit-stage::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 2.5px;
-      background: var(--blue-bright);
-      pointer-events: none;
-    }
-    .exhibit-stage.is-lfu::before { background: var(--emerald-bright); }
-    .exhibit-stage.is-compare::before {
-      background: linear-gradient(90deg, var(--blue-bright) 0%, var(--emerald-bright) 100%);
-    }
-
-    /* 顶部场景 + 播控一体条 */
-    .stage-controls {
-      padding: 16px 24px;
+      padding: 16px;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
       gap: 14px;
+    }
+
+    @media (max-width: 680px) { .gemini-shell { padding: 12px; border-radius: var(--radius-lg); } }
+
+    .surface-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    /* ==========================================================================
+       一语中的算法介绍页（简洁、精炼、一屏看完）
+       ========================================================================== */
+    .intro-card {
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    @media (max-width: 680px) { .intro-card { padding: 20px 18px; } }
+
+    .intro-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
       flex-wrap: wrap;
+      padding-bottom: 16px;
       border-bottom: 1px solid var(--border-subtle);
     }
 
-    .scenario-pills {
-      display: inline-flex;
-      align-items: center;
+    .intro-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .intro-oneliner {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--accent-main);
+      margin-top: 6px;
+    }
+    .intro-oneliner.lfu { color: var(--lfu-main); }
+
+    .intro-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 820px) { .intro-grid { grid-template-columns: 1fr; } }
+
+    .fact-tile {
+      background: var(--bg-shell);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
       gap: 6px;
+    }
+
+    .fact-tile.pro { border-top: 3px solid var(--lfu-main); }
+    .fact-tile.con { border-top: 3px solid var(--danger-main); }
+    .fact-tile.mech { border-top: 3px solid var(--accent-main); }
+
+    .fact-label { font-size: 13px; font-weight: 800; color: var(--text-main); }
+    .fact-body { font-size: 14px; color: var(--text-sub); line-height: 1.65; }
+    .fact-body code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    .intro-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
-    .sc-btn {
-      background: var(--surface-band);
+    /* ==========================================================================
+       Gemini 悬浮胶囊式播控栏 (Prompt-Pill Control Bar)
+       ========================================================================== */
+    .control-pill-bar {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-card);
+    }
+
+    @media (max-width: 840px) { .control-pill-bar { border-radius: var(--radius-lg); } }
+
+    .btn-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .sc-pill {
+      background: transparent;
       border: 1px solid var(--border-subtle);
       color: var(--text-sub);
-      padding: 7px 14px;
+      padding: 6px 14px;
       border-radius: var(--radius-pill);
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      transition: transform 0.2s var(--ease-spring), border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+      gap: 6px;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .sc-pill:hover { color: var(--text-main); border-color: var(--border-strong); }
+    .sc-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-main);
+      font-weight: 700;
+    }
+    .sc-pill.active.lfu-tone {
+      background: var(--lfu-soft);
+      border-color: var(--lfu-border);
+      color: var(--lfu-main);
     }
 
-    .sc-btn:hover { color: var(--text-main); border-color: var(--border-strong); transform: translateY(-1px); }
-
-    .sc-btn.active {
-      background: var(--blue-soft);
-      border-color: var(--blue-main);
-      color: var(--blue-main);
-    }
-    .sc-btn.active.lfu-tone {
-      background: var(--emerald-soft);
-      border-color: var(--emerald-main);
-      color: var(--emerald-main);
-    }
-
-    .sc-tag {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      font-weight: 800;
-      padding: 1px 6px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-    }
-    .sc-btn.active .sc-tag { border-color: currentColor; color: inherit; }
-
-    .transport-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .btn-play {
-      background: var(--blue-bright);
+    .btn-accent {
+      background: var(--accent-main);
       color: var(--text-on-accent);
       border: none;
-      padding: 8px 18px;
+      padding: 7px 18px;
       border-radius: var(--radius-pill);
       font-size: 13.5px;
       font-weight: 700;
       font-family: inherit;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: 0 6px 16px -6px var(--blue-glow);
+      white-space: nowrap;
+      box-shadow: 0 4px 14px -4px var(--accent-glow);
       transition: transform 0.2s var(--ease-spring), filter 0.16s ease;
     }
+    .btn-accent.lfu { background: var(--lfu-main); color: #ffffff; box-shadow: 0 4px 14px -4px var(--lfu-glow); }
+    [data-theme="dark"] .btn-accent.lfu { color: #072711; }
+    .btn-accent:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-accent:active { transform: translateY(1px) scale(0.98); }
 
-    .btn-play.lfu { background: var(--emerald-bright); box-shadow: 0 6px 16px -6px var(--emerald-glow); }
-    .btn-play:hover { transform: translateY(-1px); filter: brightness(1.07); }
-    .btn-play:active { transform: translateY(1px) scale(0.98); }
-
-    .btn-step {
-      background: var(--surface-elevated);
-      border: 1px solid var(--border-strong);
+    .btn-soft {
+      background: var(--surface-recessed);
+      border: 1px solid var(--border-subtle);
       color: var(--text-main);
-      padding: 7px 12px;
+      padding: 6px 12px;
       border-radius: var(--radius-pill);
       font-size: 13px;
       font-weight: 600;
@@ -593,9 +608,9 @@
       white-space: nowrap;
       transition: transform 0.2s var(--ease-spring), border-color 0.16s ease;
     }
-    .btn-step:hover { border-color: var(--blue-main); transform: translateY(-1px); }
-    .btn-step:active { transform: translateY(1px) scale(0.98); box-shadow: var(--recess-inner-shadow); }
-    .btn-step.amber { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber-main); font-weight: 700; }
+    .btn-soft:hover { border-color: var(--accent-main); transform: translateY(-1px); }
+    .btn-soft:active { transform: translateY(1px) scale(0.98); box-shadow: var(--recess-inner-shadow); }
+    .btn-soft.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-main); font-weight: 700; }
 
     .speed-well {
       background: var(--surface-recessed);
@@ -606,11 +621,10 @@
       gap: 2px;
       box-shadow: var(--recess-inner-shadow);
     }
-
     .speed-btn {
       background: transparent;
       border: none;
-      padding: 3px 9px;
+      padding: 3px 8px;
       border-radius: var(--radius-pill);
       font-family: var(--font-mono);
       font-size: 11.5px;
@@ -620,12 +634,12 @@
     }
     .speed-btn.active { background: var(--surface-card); color: var(--text-main); box-shadow: var(--shadow-slot); }
 
-    .step-counter {
+    .step-chip {
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
       color: var(--text-muted);
-      padding: 5px 10px;
+      padding: 4px 10px;
       border-radius: var(--radius-pill);
       background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
@@ -634,199 +648,24 @@
     }
 
     /* ==========================================================================
-       深色阳极氧化焦点带 (Anodized Telemetry Banner — 拉满雕塑感与对比度)
+       紧凑请求流轨道
        ========================================================================== */
-    .telemetry-hero {
-      background: var(--surface-ink-band);
-      color: var(--surface-ink-text);
-      padding: 18px 26px;
+    .stream-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .stream-meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 18px;
-      flex-wrap: wrap;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-
-    .telemetry-left {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .req-orb {
-      min-width: 56px;
-      height: 44px;
-      padding: 0 12px;
-      border-radius: var(--radius-md);
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .req-orb-label { font-size: 9.5px; color: var(--surface-ink-sub); line-height: 1; }
-    .req-orb-val { font-family: var(--font-mono); font-size: 16px; font-weight: 800; color: #ffffff; line-height: 1.25; }
-
-    .reason-text-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-    }
-
-    .reason-headline {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      flex-wrap: wrap;
-      font-size: 14.5px;
-      font-weight: 700;
-      color: #ffffff;
-    }
-
-    .reason-sub {
-      font-size: 12.5px;
-      color: var(--surface-ink-sub);
-    }
-
-    .hero-metric {
-      display: flex;
-      align-items: baseline;
       gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .hero-metric-label { font-size: 12px; color: var(--surface-ink-sub); font-weight: 600; }
-    .hero-metric-num {
-      font-family: var(--font-mono);
-      font-size: 38px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-    }
-    .hero-metric-num.lru { color: #60a5fa; }
-    .hero-metric-num.lfu { color: #34d399; }
-
-    /* 对比板块大号双人比分牌 */
-    .versus-hero {
-      background: var(--surface-ink-band);
-      color: var(--surface-ink-text);
-      padding: 20px 26px 16px 26px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-
-    .versus-score-row {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 16px;
-    }
-
-    @media (max-width: 740px) {
-      .versus-score-row { grid-template-columns: 1fr; text-align: center; }
-    }
-
-    .vs-side { display: flex; align-items: baseline; gap: 12px; }
-    .vs-side.right { justify-content: flex-end; }
-    @media (max-width: 740px) { .vs-side, .vs-side.right { justify-content: center; } }
-
-    .vs-label { font-size: 14px; font-weight: 800; color: var(--surface-ink-sub); }
-    .vs-num {
-      font-family: var(--font-mono);
-      font-size: 44px;
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-    }
-    .vs-num.lru { color: #60a5fa; }
-    .vs-num.lfu { color: #34d399; }
-
-    .vs-center { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-
-    .vs-badge {
-      font-size: 12.5px;
-      font-weight: 800;
-      padding: 4px 14px;
-      border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.10);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      color: #ffffff;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-    .vs-badge.div {
-      background: rgba(251, 191, 36, 0.18);
-      border-color: rgba(251, 191, 36, 0.50);
-      color: #fbbf24;
-    }
-
-    .vs-subline {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--surface-ink-sub);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .vs-reasons {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      padding-top: 12px;
-      border-top: 1px solid rgba(255, 255, 255, 0.10);
-    }
-    @media (max-width: 780px) { .vs-reasons { grid-template-columns: 1fr; } }
-
-    .vs-reason-item {
-      font-size: 13px;
-      color: var(--surface-ink-sub);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .vs-reason-item strong { color: #ffffff; }
-
-    .badge-chip {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 800;
-      padding: 2px 9px;
-      border-radius: var(--radius-pill);
-      white-space: nowrap;
-    }
-    .badge-chip.hit { background: rgba(52, 211, 153, 0.20); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.45); }
-    .badge-chip.miss { background: rgba(96, 165, 250, 0.20); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.45); }
-    .badge-chip.evict { background: rgba(251, 113, 133, 0.20); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.45); }
-    .badge-chip.idle { background: rgba(255, 255, 255, 0.10); color: #cbd5e1; border: 1px solid rgba(255, 255, 255, 0.16); }
-
-    /* ==========================================================================
-       紧凑请求流轨道 (Recessed Milled Conveyor)
-       ========================================================================== */
-    .stream-section {
-      padding: 14px 24px;
-      background: var(--surface-band);
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .stream-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       flex-wrap: wrap;
       font-size: 12px;
       color: var(--text-muted);
@@ -836,23 +675,23 @@
     .phase-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .phase-pill {
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 600;
       padding: 2px 9px;
       border-radius: var(--radius-pill);
-      background: var(--surface-card);
+      background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
       color: var(--text-muted);
     }
-    .phase-pill.on { background: var(--blue-soft); border-color: var(--blue-border); color: var(--blue-main); }
-    .phase-pill.on.warn { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber-main); }
-    .phase-pill.on.alert { background: var(--rose-soft); border-color: var(--rose-border); color: var(--rose-main); }
+    .phase-pill.on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-main); font-weight: 700; }
+    .phase-pill.on.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-main); }
+    .phase-pill.on.alert { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-main); }
 
     .stream-rail {
       display: flex;
       align-items: flex-start;
-      gap: 8px;
+      gap: 7px;
       overflow-x: auto;
-      padding: 13px 10px 9px 10px;
+      padding: 12px 10px 8px 10px;
       border-radius: var(--radius-md);
       background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
@@ -860,25 +699,18 @@
       scroll-behavior: smooth;
     }
 
-    .s-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
-      position: relative;
-    }
+    .s-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; position: relative; }
 
     .s-card {
-      min-width: 48px;
-      height: 40px;
-      padding: 0 9px;
+      min-width: 46px;
+      height: 36px;
+      padding: 0 8px;
       border-radius: var(--radius-sm);
       background: var(--surface-elevated);
-      border: 1.5px solid var(--border-strong);
+      border: 1.5px solid var(--border-subtle);
       color: var(--text-main);
       font-family: var(--font-mono);
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 800;
       cursor: pointer;
       display: flex;
@@ -888,16 +720,16 @@
       transition: transform 0.18s var(--ease-spring), border-color 0.16s ease, opacity 0.16s ease;
     }
 
-    .s-card.role-hot { border-color: var(--blue-border); color: var(--blue-main); }
-    .s-card.role-scan { border-color: var(--amber-border); color: var(--amber-main); }
-    .s-card.role-ghost { border-color: var(--violet-border); color: var(--violet-main); }
-    .s-card.role-new { border-color: var(--emerald-border); color: var(--emerald-main); }
+    .s-card.role-hot { border-color: var(--accent-border); color: var(--accent-main); }
+    .s-card.role-scan { border-color: var(--warn-border); color: var(--warn-main); }
+    .s-card.role-ghost { border-color: var(--zombie-border); color: var(--zombie-main); }
+    .s-card.role-new { border-color: var(--lfu-border); color: var(--lfu-main); }
 
-    .s-card:hover { transform: translateY(-2px); border-color: var(--blue-main); }
+    .s-card:hover { transform: translateY(-2px); border-color: var(--accent-main); }
     .s-card.now {
-      background: var(--amber-soft);
-      border: 2px solid var(--amber-bright);
-      color: var(--amber-main);
+      background: var(--warn-soft);
+      border: 2px solid var(--warn-main);
+      color: var(--warn-main);
       transform: translateY(-3px) scale(1.06);
     }
     .s-card.done { opacity: 0.72; }
@@ -911,78 +743,149 @@
       padding: 0 5px;
       line-height: 15px;
       border-radius: var(--radius-pill);
-      background: var(--amber-bright);
+      background: var(--warn-main);
       color: #ffffff;
       pointer-events: none;
     }
+    [data-theme="dark"] .s-div-tag { color: #1F1F1F; }
 
-    .s-dots { display: flex; gap: 4px; height: 9px; align-items: center; }
+    .s-dots { display: flex; gap: 4px; height: 8px; align-items: center; }
     .s-dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
-    .s-dot.lru-hit { background: var(--blue-bright); border-color: var(--blue-bright); }
-    .s-dot.lfu-hit { background: var(--emerald-bright); border-color: var(--emerald-bright); }
-    .s-dot.miss { border-color: var(--rose-bright); }
+    .s-dot.lru-hit { background: var(--accent-main); border-color: var(--accent-main); }
+    .s-dot.lfu-hit { background: var(--lfu-main); border-color: var(--lfu-main); }
+    .s-dot.miss { border-color: var(--danger-main); }
 
     /* ==========================================================================
-       核心缓冲池展示舞台（大比例芯片槽位 + 出版级 SVG 拓扑）
+       集成式演练模块（命中率、当前页、状态、淘汰原因全部紧凑内嵌在模块头部）
        ========================================================================== */
-    .stage-body {
-      padding: 22px 26px 24px 26px;
+    .engine-module {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 14px;
     }
 
-    .compare-split {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    @media (max-width: 980px) { .compare-split { grid-template-columns: 1fr; } }
+    .engine-module.lru-accent { border-top: 3px solid var(--accent-main); }
+    .engine-module.lfu-accent { border-top: 3px solid var(--lfu-main); }
 
-    .compare-col {
-      padding: 20px 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .compare-split .compare-col:first-child { border-right: 1px solid var(--border-subtle); }
-    @media (max-width: 980px) {
-      .compare-split .compare-col:first-child { border-right: none; border-bottom: 1px solid var(--border-subtle); }
-    }
-
-    .zone-head {
+    .module-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
     }
 
-    .zone-title {
-      font-size: 14px;
+    .module-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .module-name {
+      font-size: 16.5px;
       font-weight: 800;
       color: var(--text-main);
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
     }
 
-    .zone-pip { width: 8px; height: 8px; border-radius: 50%; background: var(--blue-bright); }
-    .zone-pip.lfu { background: var(--emerald-bright); }
-    .zone-note { font-size: 12px; color: var(--text-muted); }
+    .status-chip {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 2px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .status-chip.hit { background: var(--lfu-soft); color: var(--lfu-main); border-color: var(--lfu-border); }
+    .status-chip.miss { background: var(--accent-soft); color: var(--accent-main); border-color: var(--accent-border); }
+    .status-chip.evict { background: var(--danger-soft); color: var(--danger-main); border-color: var(--danger-border); }
+    .status-chip.idle { background: var(--surface-recessed); color: var(--text-muted); border-color: var(--border-subtle); }
+
+    /* 紧凑内嵌指标组：命中率、当前页、检验阶段、盲区统计 */
+    .inline-metrics {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-recessed);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .metric-pill.rate-lru {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-main);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .metric-pill.rate-lfu {
+      background: var(--lfu-soft);
+      border-color: var(--lfu-border);
+      color: var(--lfu-main);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .metric-pill.danger {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger-main);
+    }
+
+    .metric-pill.zombie {
+      background: var(--zombie-soft);
+      border-color: var(--zombie-border);
+      color: var(--zombie-main);
+    }
+
+    /* 一句话命中/淘汰原因（直接紧贴在模块内，极省空间） */
+    .cause-line {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      background: var(--bg-shell);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      border-left: 3px solid var(--accent-main);
+      line-height: 1.5;
+    }
+    .cause-line.lfu { border-left-color: var(--lfu-main); }
+    .cause-line.divergent { border-left-color: var(--warn-main); background: var(--warn-soft); color: var(--text-main); }
+    .cause-line strong { color: var(--text-main); }
 
     /* 物理槽位网格 */
     .frame-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      gap: 10px;
     }
     @media (max-width: 620px) { .frame-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
     .frame-tile {
       background: var(--surface-elevated);
-      border: 1.5px solid var(--border-strong);
+      border: 1.5px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      padding: 26px 10px 16px 10px;
-      min-height: 138px;
+      padding: 24px 8px 14px 8px;
+      min-height: 118px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -990,57 +893,42 @@
       position: relative;
       box-shadow: var(--shadow-slot);
       overflow: hidden;
-      transition: transform 0.24s var(--ease-spring), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+      transition: transform 0.22s var(--ease-spring), border-color 0.18s ease, background-color 0.18s ease;
     }
-
-    .compare-col .frame-tile { min-height: 126px; padding: 24px 8px 14px 8px; }
 
     .frame-tile.empty {
       background: var(--surface-recessed);
       border: 1.5px dashed var(--border-strong);
       box-shadow: var(--recess-inner-shadow);
     }
+    .frame-tile.next-victim { border-style: dashed; border-color: var(--danger-main); }
+    .frame-tile.zombie { border-color: var(--zombie-main); background: var(--zombie-soft); }
+    .frame-tile.hit-on { border-color: var(--lfu-main); background: var(--lfu-soft); }
+    .frame-tile.evict-on { border-color: var(--warn-main); background: var(--warn-soft); }
 
-    .frame-tile.next-victim { border-style: dashed; border-color: var(--rose-bright); }
-    .frame-tile.zombie { border-color: var(--violet-main); background: var(--violet-soft); }
-
-    .frame-tile.hit-on {
-      border-color: var(--emerald-bright);
-      background: var(--emerald-soft);
-      box-shadow: 0 0 0 2px var(--emerald-glow), var(--shadow-slot);
-    }
-
-    .frame-tile.evict-on {
-      border-color: var(--amber-bright);
-      background: var(--amber-soft);
-      box-shadow: 0 0 0 2px var(--amber-border), var(--shadow-slot);
-    }
-
-    .frame-tile.anim-hit { animation: tileHit 0.44s var(--ease-spring); }
+    .frame-tile.anim-hit { animation: tileHit 0.42s var(--ease-spring); }
     @keyframes tileHit {
-      0% { transform: scale(0.94); }
-      45% { transform: scale(1.05) translateY(-3px); }
+      0% { transform: scale(0.95); }
+      45% { transform: scale(1.04) translateY(-2px); }
       100% { transform: scale(1); }
     }
-
-    .frame-tile.anim-in { animation: tileIn 0.38s var(--ease-spring); }
+    .frame-tile.anim-in { animation: tileIn 0.36s var(--ease-spring); }
     @keyframes tileIn {
-      0% { transform: translateY(-12px) scale(0.92); opacity: 0.35; }
+      0% { transform: translateY(-10px) scale(0.92); opacity: 0.35; }
       100% { transform: translateY(0) scale(1); opacity: 1; }
     }
-
-    .frame-tile.anim-swap { animation: tileSwap 0.48s var(--ease-spring); }
+    .frame-tile.anim-swap { animation: tileSwap 0.46s var(--ease-spring); }
     @keyframes tileSwap {
-      0% { transform: translateX(-4px); border-color: var(--rose-bright); }
-      35% { transform: translateX(4px) scale(0.95); }
-      70% { transform: translateY(-4px) scale(1.04); }
+      0% { transform: translateX(-3px); border-color: var(--danger-main); }
+      35% { transform: translateX(3px) scale(0.96); }
+      70% { transform: translateY(-3px) scale(1.03); }
       100% { transform: translateY(0) scale(1); }
     }
 
     .f-idx {
       position: absolute;
-      top: 7px;
-      left: 9px;
+      top: 6px;
+      left: 8px;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 700;
@@ -1049,35 +937,33 @@
 
     .f-flag {
       position: absolute;
-      top: 6px;
-      right: 7px;
+      top: 5px;
+      right: 6px;
       font-size: 9.5px;
       font-weight: 800;
       padding: 1px 6px;
       border-radius: var(--radius-pill);
       white-space: nowrap;
     }
-    .f-flag.victim { background: var(--rose-soft); color: var(--rose-main); border: 1px solid var(--rose-border); }
-    .f-flag.zombie { background: var(--violet-soft); color: var(--violet-main); border: 1px solid var(--violet-border); }
-    .f-flag.mru { background: var(--blue-soft); color: var(--blue-main); border: 1px solid var(--blue-border); }
+    .f-flag.victim { background: var(--danger-soft); color: var(--danger-main); border: 1px solid var(--danger-border); }
+    .f-flag.zombie { background: var(--zombie-soft); color: var(--zombie-main); border: 1px solid var(--zombie-border); }
+    .f-flag.mru { background: var(--accent-soft); color: var(--accent-main); border: 1px solid var(--accent-border); }
 
     .f-page {
       font-family: var(--font-mono);
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 800;
       letter-spacing: -0.02em;
       color: var(--text-main);
       line-height: 1.1;
     }
-    .compare-col .f-page { font-size: 19px; }
-
-    .f-page.role-hot { color: var(--blue-main); }
-    .f-page.role-scan { color: var(--amber-main); }
-    .f-page.role-ghost { color: var(--violet-main); }
-    .f-page.role-new { color: var(--emerald-main); }
+    .f-page.role-hot { color: var(--accent-main); }
+    .f-page.role-scan { color: var(--warn-main); }
+    .f-page.role-ghost { color: var(--zombie-main); }
+    .f-page.role-new { color: var(--lfu-main); }
 
     .f-meta {
-      margin-top: 8px;
+      margin-top: 6px;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1086,57 +972,43 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-
     .f-primary { font-weight: 800; color: var(--text-main); }
     .f-sub { color: var(--text-muted); }
-    .f-sub.warn { color: var(--rose-main); font-weight: 800; }
+    .f-sub.warn { color: var(--danger-main); font-weight: 800; }
 
-    .f-bar {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 4px;
-      background: var(--surface-recessed);
-    }
-    .f-bar-fill {
-      height: 100%;
-      background: var(--blue-bright);
-      transform-origin: left center;
-      transition: transform 0.25s var(--ease-out);
-    }
-    .f-bar-fill.lfu { background: var(--emerald-bright); }
-    .f-bar-fill.zombie { background: var(--violet-main); }
+    .f-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; background: var(--surface-recessed); }
+    .f-bar-fill { height: 100%; background: var(--accent-main); transform-origin: left center; transition: transform 0.24s var(--ease-out); }
+    .f-bar-fill.lfu { background: var(--lfu-main); }
+    .f-bar-fill.zombie { background: var(--zombie-main); }
 
     .evict-float {
       position: absolute;
-      top: 5px;
+      top: 4px;
       left: 50%;
       font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 800;
-      padding: 1px 7px;
+      padding: 1px 6px;
       border-radius: var(--radius-pill);
-      background: var(--rose-soft);
-      border: 1px solid var(--rose-border);
-      color: var(--rose-main);
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-main);
       pointer-events: none;
       white-space: nowrap;
-      z-index: 6;
-      animation: floatOut 0.95s ease-out forwards;
+      z-index: 5;
+      animation: floatOut 0.9s ease-out forwards;
     }
     @keyframes floatOut {
-      0% { opacity: 0; transform: translateX(-50%) translateY(8px); }
+      0% { opacity: 0; transform: translateX(-50%) translateY(6px); }
       25% { opacity: 1; }
       100% { opacity: 0; transform: translateX(-50%) translateY(-4px); }
     }
 
-    /* SVG 拓扑与面积曲线底槽 */
     .svg-well {
       background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      padding: 10px 12px;
+      padding: 8px 10px;
       box-shadow: var(--recess-inner-shadow);
     }
     .svg-well svg { width: 100%; height: auto; display: block; }
@@ -1148,8 +1020,8 @@
       flex-wrap: wrap;
       font-size: 12px;
       color: var(--text-muted);
-      min-height: 24px;
     }
+    .evict-row.empty-hide { display: none; }
 
     .ev-pill {
       font-family: var(--font-mono);
@@ -1157,137 +1029,66 @@
       font-weight: 700;
       padding: 2px 8px;
       border-radius: var(--radius-pill);
-      background: var(--surface-band);
+      background: var(--surface-recessed);
       border: 1px solid var(--border-subtle);
       color: var(--text-sub);
     }
-    .ev-pill.bad { background: var(--rose-soft); border-color: var(--rose-border); color: var(--rose-main); }
-    .ev-pill.good { background: var(--emerald-soft); border-color: var(--emerald-border); color: var(--emerald-main); }
+    .ev-pill.bad { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-main); }
+    .ev-pill.good { background: var(--lfu-soft); border-color: var(--lfu-border); color: var(--lfu-main); }
 
-    /* 底部对比曲线区 */
-    .chart-band {
-      padding: 16px 24px 20px 24px;
-      border-top: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+    /* 同屏对比双栏网格 */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 14px;
     }
+    @media (max-width: 960px) { .compare-grid { grid-template-columns: 1fr; } }
 
-    .chart-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .chart-tip {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* 底部自然衔接条（演讲推进） */
-    .next-rail {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 12px 24px;
-      background: var(--surface-band);
-      border-top: 1px solid var(--border-subtle);
-    }
-
-    .next-hint { font-size: 13px; color: var(--text-sub); }
-    .next-hint strong { color: var(--text-main); }
-
-    /* ==========================================================================
-       原生 <dialog closedby="any"> 算法速览弹窗（一笔带过，不打断主舞台）
-       ========================================================================== */
-    dialog.intro-dialog {
-      margin: auto;
-      width: min(460px, calc(100vw - 28px));
+    /* 紧凑演化折线图卡片 */
+    .chart-card {
       background: var(--surface-card);
-      color: var(--text-main);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-xl);
-      padding: 0;
-      box-shadow: var(--shadow-stage);
-      overflow: hidden;
-    }
-
-    dialog.intro-dialog::backdrop {
-      background: rgba(8, 11, 18, 0.56);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-    }
-
-    .dlg-top {
-      padding: 20px 24px 14px 24px;
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .dlg-title {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-    .dlg-title.lru { color: var(--blue-main); }
-    .dlg-title.lfu { color: var(--emerald-main); }
-
-    .dlg-close-x {
-      width: 30px;
-      height: 30px;
-      border-radius: var(--radius-pill);
       border: 1px solid var(--border-subtle);
-      background: var(--surface-band);
-      color: var(--text-sub);
-      font-size: 16px;
-      line-height: 1;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .dlg-close-x:hover { color: var(--text-main); border-color: var(--border-strong); }
-
-    .dlg-body {
-      padding: 18px 24px;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-card);
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      font-size: 14px;
-      color: var(--text-sub);
-      line-height: 1.65;
+      gap: 8px;
     }
 
-    .dlg-point {
-      padding: 10px 13px;
-      border-radius: var(--radius-md);
-      background: var(--surface-band);
-      border: 1px solid var(--border-subtle);
-    }
-    .dlg-point strong { color: var(--text-main); }
-    .dlg-point.pro { border-left: 3px solid var(--emerald-bright); }
-    .dlg-point.con { border-left: 3px solid var(--rose-bright); }
-
-    .dlg-foot {
-      padding: 14px 24px 20px 24px;
+    .chart-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .dlg-esc-note { font-size: 12px; color: var(--text-muted); }
+    .chart-title { font-size: 13.5px; font-weight: 800; color: var(--text-main); }
+    .chart-readout { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-    button:focus-visible { outline: 2px solid var(--blue-bright); outline-offset: 2px; }
+    /* 精炼核心对照表（Booktabs 学术三线表） */
+    .matrix-card {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .matrix-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+    .matrix-table th {
+      padding: 10px 12px;
+      border-top: 2px solid var(--text-main);
+      border-bottom: 1.5px solid var(--border-strong);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .matrix-table td { padding: 12px; border-bottom: 1px solid var(--border-subtle); color: var(--text-sub); }
+    .matrix-table tbody tr:last-child td { border-bottom: 2px solid var(--text-main); }
+    .matrix-table tbody tr:hover { background: var(--bg-shell); }
+
+    button:focus-visible { outline: 2px solid var(--accent-main); outline-offset: 2px; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -1301,38 +1102,41 @@
 </head>
 <body>
 
-  <div class="depth-plane" aria-hidden="true"></div>
-  <div class="depth-grid" aria-hidden="true"></div>
+  <div class="gemini-backdrop" aria-hidden="true"></div>
 
-  <div class="shell">
+  <div class="app-wrap">
 
-    <!-- 顶部悬浮三板块导航 -->
-    <header class="top-dock">
-      <div class="dock-brand">
-        <span class="brand-mark" aria-hidden="true">
+    <!-- Gemini 悬浮高斯模糊导航栏（3 主板块 + 内嵌二级分页） -->
+    <header class="top-bar">
+      <div class="brand-slot">
+        <span class="brand-spark" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <rect x="2" y="3" width="12" height="3.5" rx="1.75" fill="#60a5fa"/>
-            <rect x="2" y="9.5" width="8.5" height="3.5" rx="1.75" fill="#34d399"/>
+            <rect x="2" y="3" width="12" height="3.5" rx="1.75" fill="currentColor"/>
+            <rect x="2" y="9.5" width="8.5" height="3.5" rx="1.75" fill="currentColor" opacity="0.55"/>
           </svg>
         </span>
-        <span class="brand-name">缓冲池页面置换</span>
+        <span class="brand-text">缓冲池页面置换</span>
       </div>
 
-      <nav class="module-rail" role="tablist" aria-label="三大核心板块">
-        <button class="module-pill active" id="tabLru" data-mod="lru" type="button" role="tab" aria-selected="true">
-          <span class="module-num">01</span><span>LRU 演示</span>
+      <nav class="nav-pill-well" role="tablist" aria-label="主板块">
+        <button class="nav-pill active" id="modLru" data-mod="lru" type="button" role="tab" aria-selected="true">
+          <span class="idx">01</span><span>LRU</span>
         </button>
-        <button class="module-pill" id="tabLfu" data-mod="lfu" type="button" role="tab" aria-selected="false">
-          <span class="module-num">02</span><span>LFU 演示</span>
+        <button class="nav-pill" id="modLfu" data-mod="lfu" type="button" role="tab" aria-selected="false">
+          <span class="idx">02</span><span>LFU</span>
         </button>
-        <button class="module-pill" id="tabCompare" data-mod="compare" type="button" role="tab" aria-selected="false">
-          <span class="module-num">03</span><span>算法对比</span>
+        <button class="nav-pill" id="modCompare" data-mod="compare" type="button" role="tab" aria-selected="false">
+          <span class="idx">03</span><span>算法对比</span>
         </button>
       </nav>
 
-      <div class="dock-actions">
-        <button class="dock-btn" id="btnOpenIntro" type="button">原理速览</button>
-        <button class="dock-btn" id="btnThemeToggle" type="button" aria-label="切换深色或浅色外观">
+      <div class="bar-right">
+        <div class="subtab-well" role="tablist" aria-label="二级分页">
+          <button class="subtab-btn active" id="subBtn1" type="button" role="tab">算法介绍</button>
+          <button class="subtab-btn" id="subBtn2" type="button" role="tab">动画演示</button>
+        </div>
+
+        <button class="theme-pill" id="btnThemeToggle" type="button" aria-label="切换浅色或深色主题">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <circle cx="8" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/>
             <path d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.5 3.5L4.6 4.6M11.4 11.4L12.5 12.5M12.5 3.5L11.4 4.6M4.6 11.4L3.5 12.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
@@ -1343,26 +1147,53 @@
     </header>
 
     <!-- ========================================================
-         板块 1: LRU 演示（2 个递进场景，默认永远进入第 1 个）
+         01-A: LRU · 算法介绍（一语中的、简洁明了）
          ======================================================== -->
-    <section class="stage-panel active" id="panelLru">
-      <div class="exhibit-stage">
-        <div class="stage-controls">
-          <div class="scenario-pills" id="lruScenarios">
-            <button class="sc-btn active" data-mod="lru" data-sc="NORMAL" type="button">
-              <span>场景 1 · 常规局部性</span><span class="sc-tag">命中置顶</span>
-            </button>
-            <button class="sc-btn" data-mod="lru" data-sc="POLLUTION" type="button">
-              <span>场景 2 · 全表扫描冲击</span><span class="sc-tag">暴露短板</span>
-            </button>
+    <section class="view-panel active" id="panelLruIntro">
+      <div class="gemini-shell">
+        <div class="surface-card intro-card">
+          <div class="intro-head">
+            <div>
+              <h1 class="intro-title">LRU · 最近最少使用</h1>
+              <p class="intro-oneliner">谁最近刚访问过就留谁，最久没用的先淘汰。</p>
+            </div>
+            <button class="btn-accent" id="btnEnterLruSim" type="button">进入 LRU 动画演示 →</button>
           </div>
 
-          <div class="transport-row">
-            <button class="btn-play" id="btnLruPlay" type="button">开始演示</button>
-            <button class="btn-step" id="btnLruPrev" type="button">上一步</button>
-            <button class="btn-step" id="btnLruNext" type="button">下一步</button>
-            <button class="btn-step" id="btnLruReset" type="button">重置</button>
-            <span class="step-counter" id="stepLru">0 / 8</span>
+          <div class="intro-grid">
+            <div class="fact-tile mech">
+              <span class="fact-label">O(1) 底层机制</span>
+              <p class="fact-body"><strong>哈希表 + 双向链表</strong>：命中或新载入均移至 <code>MRU 头部</code>；槽位满时直接驱逐 <code>LRU 尾部</code> 最久未用页。</p>
+            </div>
+            <div class="fact-tile pro">
+              <span class="fact-label">核心优势</span>
+              <p class="fact-body">自带<strong>时间遗忘能力</strong>，业务切换至新工作集时旧页自然滑向尾部出池，收敛极快。</p>
+            </div>
+            <div class="fact-tile con">
+              <span class="fact-label">致命短板（忽略频次）</span>
+              <p class="fact-body">一次<strong>全表扫描</strong>会用一次性冷页占满头部，把高频核心热点全部挤出缓冲池。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         01-B: LRU · 动画演示（命中率与淘汰原因紧凑内嵌于模块内）
+         ======================================================== -->
+    <section class="view-panel" id="panelLruSim">
+      <div class="gemini-shell">
+        <div class="control-pill-bar">
+          <div class="btn-row">
+            <button class="sc-pill active" data-mod="lru" data-sc="NORMAL" type="button">1. 常规局部性</button>
+            <button class="sc-pill" data-mod="lru" data-sc="POLLUTION" type="button">2. 全表扫描冲击</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn-accent" id="btnLruPlay" type="button">开始</button>
+            <button class="btn-soft" id="btnLruPrev" type="button">上一步</button>
+            <button class="btn-soft" id="btnLruNext" type="button">下一步</button>
+            <button class="btn-soft" id="btnLruReset" type="button">重置</button>
+            <span class="step-chip" id="stepLru">0 / 8</span>
             <div class="speed-well">
               <button class="speed-btn active" data-speed="1" type="button">1x</button>
               <button class="speed-btn" data-speed="2" type="button">2x</button>
@@ -1370,87 +1201,87 @@
           </div>
         </div>
 
-        <!-- 深色阳极氧化焦点带：当前请求 + 命中/淘汰原因 + 大号命中率 -->
-        <div class="telemetry-hero">
-          <div class="telemetry-left">
-            <div class="req-orb">
-              <span class="req-orb-label">当前页</span>
-              <span class="req-orb-val" id="lruCurPage">—</span>
-            </div>
-            <div class="reason-text-wrap">
-              <div class="reason-headline">
-                <span class="badge-chip idle" id="lruStatusChip">待运行</span>
-                <span id="lruReasonTitle">点击「开始演示」或「下一步」，观察最近访问次序如何决定淘汰</span>
-              </div>
-              <div class="reason-sub" id="lruReasonSub">缓冲容量 4 槽 · 命中页移至 MRU 头部，满槽淘汰 LRU 尾部</div>
-            </div>
-          </div>
-          <div class="hero-metric">
-            <span class="hero-metric-label">命中率</span>
-            <span class="hero-metric-num lru" id="lruHitRate">0.0%</span>
-          </div>
-        </div>
-
-        <!-- 请求流 -->
-        <div class="stream-section">
-          <div class="stream-header">
-            <span>页面请求流（点击可跳转至任意一步）</span>
+        <div class="stream-card">
+          <div class="stream-meta">
+            <span>请求序列</span>
             <div class="phase-bar" id="phaseLru"></div>
           </div>
           <div class="stream-rail" id="trackLru"></div>
         </div>
 
-        <!-- 物理缓冲内容 + 最近访问次序 SVG 拓扑 -->
-        <div class="stage-body">
-          <div>
-            <div class="zone-head" style="margin-bottom:10px;">
-              <span class="zone-title"><span class="zone-pip"></span>缓冲内容（4 个物理槽位）</span>
-              <span class="zone-note">附带频次参照，直观观察 LRU 是否误杀高频热页</span>
+        <div class="engine-module lru-accent">
+          <div class="module-head">
+            <div class="module-title-group">
+              <span class="module-name">LRU 缓冲池</span>
+              <span class="status-chip idle" id="statusLru">待运行</span>
             </div>
-            <div class="frame-grid" id="slotsLru"></div>
-          </div>
-
-          <div>
-            <div class="zone-head" style="margin-bottom:10px;">
-              <span class="zone-title"><span class="zone-pip"></span>最近访问次序（MRU 头 ⇄ LRU 尾）</span>
-              <span class="zone-note">左端最新 · 右端为下次淘汰对象</span>
-            </div>
-            <div class="svg-well">
-              <svg id="svgLru" viewBox="0 0 860 96" role="img" aria-label="LRU 双向链表最近访问次序图"></svg>
+            <div class="inline-metrics">
+              <span class="metric-pill" id="curPageLru">当前页 —</span>
+              <span class="metric-pill rate-lru" id="rateLru">命中率 0.0% (0/0)</span>
             </div>
           </div>
 
-          <div class="evict-row" id="evictLru"><span>已淘汰对象：暂无</span></div>
-        </div>
+          <div class="cause-line" id="causeLru">等待首条页面请求进入。</div>
 
-        <div class="next-rail">
-          <span class="next-hint" id="lruFooterHint"><strong>提示：</strong>先看常规流建立直觉，再切「场景 2 · 全表扫描冲击」观察 LRU 的盲区。</span>
-          <button class="btn-step" id="btnLruNextModule" type="button">下一步：进入 LFU 演示 →</button>
+          <div class="frame-grid" id="slotsLru"></div>
+
+          <div class="svg-well">
+            <svg id="svgLru" viewBox="0 0 860 92" role="img" aria-label="LRU 双向链表次序"></svg>
+          </div>
+
+          <div class="evict-row empty-hide" id="evictLru"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================
-         板块 2: LFU 演示（2 个递进场景，默认永远进入第 1 个）
+         02-A: LFU · 算法介绍（一语中的、简洁明了）
          ======================================================== -->
-    <section class="stage-panel" id="panelLfu">
-      <div class="exhibit-stage is-lfu">
-        <div class="stage-controls">
-          <div class="scenario-pills" id="lfuScenarios">
-            <button class="sc-btn active lfu-tone" data-mod="lfu" data-sc="NORMAL" type="button">
-              <span>场景 1 · 常规与同频仲裁</span><span class="sc-tag">跨桶升级</span>
-            </button>
-            <button class="sc-btn" data-mod="lfu" data-sc="SCLEROSIS" type="button">
-              <span>场景 2 · 历史频次僵死</span><span class="sc-tag">暴露短板</span>
-            </button>
+    <section class="view-panel" id="panelLfuIntro">
+      <div class="gemini-shell">
+        <div class="surface-card intro-card">
+          <div class="intro-head">
+            <div>
+              <h1 class="intro-title">LFU · 最不经常使用</h1>
+              <p class="intro-oneliner lfu">谁历史累计访问最多就留谁，访问最少的先淘汰。</p>
+            </div>
+            <button class="btn-accent lfu" id="btnEnterLfuSim" type="button">进入 LFU 动画演示 →</button>
           </div>
 
-          <div class="transport-row">
-            <button class="btn-play lfu" id="btnLfuPlay" type="button">开始演示</button>
-            <button class="btn-step" id="btnLfuPrev" type="button">上一步</button>
-            <button class="btn-step" id="btnLfuNext" type="button">下一步</button>
-            <button class="btn-step" id="btnLfuReset" type="button">重置</button>
-            <span class="step-counter" id="stepLfu">0 / 8</span>
+          <div class="intro-grid">
+            <div class="fact-tile mech">
+              <span class="fact-label">O(1) 底层机制</span>
+              <p class="fact-body"><strong>多级频次桶 + 桶内 FIFO</strong>：命中跨桶升频，满槽由 <code>min_freq</code> 指针定位最低桶并淘汰最早进入页。</p>
+            </div>
+            <div class="fact-tile pro">
+              <span class="fact-label">核心优势</span>
+              <p class="fact-body">凭<strong>高频壁垒抗全表扫描</strong>，一次性冷页只能停留在 <code>Freq=1</code> 桶内自替，核心热页稳固。</p>
+            </div>
+            <div class="fact-tile con">
+              <span class="fact-label">致命短板（缺乏衰减）</span>
+              <p class="fact-body">早期高频页冷却后仍靠高计数<strong>僵死锁槽</strong>，导致新活跃工作集反复缺页饥饿。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         02-B: LFU · 动画演示（紧凑集成式模块）
+         ======================================================== -->
+    <section class="view-panel" id="panelLfuSim">
+      <div class="gemini-shell">
+        <div class="control-pill-bar">
+          <div class="btn-row">
+            <button class="sc-pill active lfu-tone" data-mod="lfu" data-sc="NORMAL" type="button">1. 常规与同频仲裁</button>
+            <button class="sc-pill" data-mod="lfu" data-sc="SCLEROSIS" type="button">2. 历史频次僵死</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn-accent lfu" id="btnLfuPlay" type="button">开始</button>
+            <button class="btn-soft" id="btnLfuPrev" type="button">上一步</button>
+            <button class="btn-soft" id="btnLfuNext" type="button">下一步</button>
+            <button class="btn-soft" id="btnLfuReset" type="button">重置</button>
+            <span class="step-chip" id="stepLfu">0 / 8</span>
             <div class="speed-well">
               <button class="speed-btn active" data-speed="1" type="button">1x</button>
               <button class="speed-btn" data-speed="2" type="button">2x</button>
@@ -1458,85 +1289,56 @@
           </div>
         </div>
 
-        <div class="telemetry-hero">
-          <div class="telemetry-left">
-            <div class="req-orb">
-              <span class="req-orb-label">当前页</span>
-              <span class="req-orb-val" id="lfuCurPage">—</span>
-            </div>
-            <div class="reason-text-wrap">
-              <div class="reason-headline">
-                <span class="badge-chip idle" id="lfuStatusChip">待运行</span>
-                <span id="lfuReasonTitle">点击「开始演示」或「下一步」，观察累计频次与同频淘汰规则</span>
-              </div>
-              <div class="reason-sub" id="lfuReasonSub">缓冲容量 4 槽 · 命中跨桶升级，满槽淘汰 min_freq 桶最早进入页</div>
-            </div>
-          </div>
-          <div class="hero-metric">
-            <span class="hero-metric-label">命中率</span>
-            <span class="hero-metric-num lfu" id="lfuHitRate">0.0%</span>
-          </div>
-        </div>
-
-        <div class="stream-section">
-          <div class="stream-header">
-            <span>页面请求流（点击可跳转至任意一步）</span>
+        <div class="stream-card">
+          <div class="stream-meta">
+            <span>请求序列</span>
             <div class="phase-bar" id="phaseLfu"></div>
           </div>
           <div class="stream-rail" id="trackLfu"></div>
         </div>
 
-        <div class="stage-body">
-          <div>
-            <div class="zone-head" style="margin-bottom:10px;">
-              <span class="zone-title"><span class="zone-pip lfu"></span>缓冲内容（4 个物理槽位）</span>
-              <span class="zone-note">附带沉睡步数参照，直观识别 LFU 历史僵尸锁槽</span>
+        <div class="engine-module lfu-accent">
+          <div class="module-head">
+            <div class="module-title-group">
+              <span class="module-name">LFU 缓冲池</span>
+              <span class="status-chip idle" id="statusLfu">待运行</span>
             </div>
-            <div class="frame-grid" id="slotsLfu"></div>
-          </div>
-
-          <div>
-            <div class="zone-head" style="margin-bottom:10px;">
-              <span class="zone-title"><span class="zone-pip lfu"></span>累计频次桶（min_freq 指针 + 桶内 FIFO）</span>
-              <span class="zone-note">箭头锁定最低频次桶 · 首位节点为下次淘汰对象</span>
-            </div>
-            <div class="svg-well">
-              <svg id="svgLfu" viewBox="0 0 860 148" role="img" aria-label="LFU 多级频次桶拓扑图"></svg>
+            <div class="inline-metrics">
+              <span class="metric-pill" id="curPageLfu">当前页 —</span>
+              <span class="metric-pill rate-lfu" id="rateLfu">命中率 0.0% (0/0)</span>
             </div>
           </div>
 
-          <div class="evict-row" id="evictLfu"><span>已淘汰对象：暂无</span></div>
-        </div>
+          <div class="cause-line lfu" id="causeLfu">等待首条页面请求进入。</div>
 
-        <div class="next-rail">
-          <span class="next-hint" id="lfuFooterHint"><strong>提示：</strong>先看同一常规流下的跨桶演进，再切「场景 2 · 历史频次僵死」看僵尸锁槽。</span>
-          <button class="btn-step" id="btnLfuNextModule" type="button">下一步：进入双算法同屏对比 →</button>
+          <div class="frame-grid" id="slotsLfu"></div>
+
+          <div class="svg-well">
+            <svg id="svgLfu" viewBox="0 0 860 144" role="img" aria-label="LFU 多级频次桶拓扑"></svg>
+          </div>
+
+          <div class="evict-row empty-hide" id="evictLfu"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================
-         板块 3: 算法对比（无缝承接前面 2 大经典场景，默认进入对决一）
+         03-A: 算法对比 · 同屏对比（所有有效信息直接集成在左右模块内）
          ======================================================== -->
-    <section class="stage-panel" id="panelCompare">
-      <div class="exhibit-stage is-compare">
-        <div class="stage-controls">
-          <div class="scenario-pills" id="compareScenarios">
-            <button class="sc-btn active lfu-tone" data-mod="compare" data-sc="POLLUTION" type="button">
-              <span>对决 1 · 全表扫描冲击</span><span class="sc-tag">LFU 胜</span>
-            </button>
-            <button class="sc-btn" data-mod="compare" data-sc="SCLEROSIS" type="button">
-              <span>对决 2 · 历史频次僵死</span><span class="sc-tag">LRU 胜</span>
-            </button>
+    <section class="view-panel" id="panelCmpDemo">
+      <div class="gemini-shell">
+        <div class="control-pill-bar">
+          <div class="btn-row">
+            <button class="sc-pill active lfu-tone" data-mod="compare" data-sc="POLLUTION" type="button">1. 全表扫描冲击（LFU 胜）</button>
+            <button class="sc-pill" data-mod="compare" data-sc="SCLEROSIS" type="button">2. 历史频次僵死（LRU 胜）</button>
           </div>
-
-          <div class="transport-row">
-            <button class="btn-play" id="btnCmpPlay" type="button">开始演示</button>
-            <button class="btn-step" id="btnCmpPrev" type="button">上一步</button>
-            <button class="btn-step" id="btnCmpNext" type="button">下一步</button>
-            <button class="btn-step amber" id="btnCmpDiv" type="button">下个分歧点</button>
-            <button class="btn-step" id="btnCmpReset" type="button">重置</button>
-            <span class="step-counter" id="stepCmp">0 / 14</span>
+          <div class="btn-row">
+            <button class="btn-accent" id="btnCmpPlay" type="button">开始</button>
+            <button class="btn-soft" id="btnCmpPrev" type="button">上一步</button>
+            <button class="btn-soft" id="btnCmpNext" type="button">下一步</button>
+            <button class="btn-soft warn" id="btnCmpDiv" type="button">下个分歧点</button>
+            <button class="btn-soft" id="btnCmpReset" type="button">重置</button>
+            <span class="step-chip" id="stepCmp">0 / 14</span>
             <div class="speed-well">
               <button class="speed-btn active" data-speed="1" type="button">1x</button>
               <button class="speed-btn" data-speed="2" type="button">2x</button>
@@ -1544,133 +1346,149 @@
           </div>
         </div>
 
-        <!-- 深色雕塑感双人比分牌 + 一句话淘汰原因对照 -->
-        <div class="versus-hero">
-          <div class="versus-score-row">
-            <div class="vs-side">
-              <span class="vs-label">LRU</span>
-              <span class="vs-num lru" id="cmpRateLru">0.0%</span>
-              <span class="badge-chip idle" id="cmpStatusLru">待运行</span>
-            </div>
-
-            <div class="vs-center">
-              <span class="vs-badge" id="cmpCenterBadge">对决 1 · 全表扫描冲击</span>
-              <span class="vs-subline" id="cmpPhaseLine">检验阶段：尚未进入 · 误杀 0 · 僵尸 0</span>
-            </div>
-
-            <div class="vs-side right">
-              <span class="badge-chip idle" id="cmpStatusLfu">待运行</span>
-              <span class="vs-num lfu" id="cmpRateLfu">0.0%</span>
-              <span class="vs-label">LFU</span>
-            </div>
-          </div>
-
-          <div class="vs-reasons">
-            <div class="vs-reason-item" id="cmpReasonLru"><strong>LRU：</strong>等待首条请求进入。</div>
-            <div class="vs-reason-item" id="cmpReasonLfu"><strong>LFU：</strong>等待首条请求进入。</div>
-          </div>
-        </div>
-
-        <!-- 共享请求流 -->
-        <div class="stream-section">
-          <div class="stream-header">
-            <span>共享请求流（蓝/绿点=命中 · 红圈=缺页 · 橙标=分歧步）</span>
+        <div class="stream-card">
+          <div class="stream-meta">
+            <span id="cmpStreamHead">共享请求流</span>
             <div class="phase-bar" id="phaseCmp"></div>
           </div>
           <div class="stream-rail" id="trackCmp"></div>
         </div>
 
-        <!-- 左右并列核心动画舞台 -->
-        <div class="compare-split">
-          <div class="compare-col">
-            <div class="zone-head">
-              <span class="zone-title"><span class="zone-pip"></span>LRU · 最近访问次序</span>
-              <span class="zone-note">看时间 · 忽略频次</span>
+        <div class="compare-grid">
+          <!-- 左：LRU（命中率、检验阶段、误杀数直接集成在头部） -->
+          <div class="engine-module lru-accent">
+            <div class="module-head">
+              <div class="module-title-group">
+                <span class="module-name">LRU</span>
+                <span class="status-chip idle" id="cmpStatusLru">待运行</span>
+              </div>
+              <div class="inline-metrics">
+                <span class="metric-pill rate-lru" id="cmpRateLru">0.0%</span>
+                <span class="metric-pill" id="cmpPhaseLru">检验 —</span>
+                <span class="metric-pill danger" id="cmpMistakeLru" style="display:none;">误杀 0</span>
+              </div>
             </div>
+
+            <div class="cause-line" id="cmpCauseLru">等待首条页面请求进入。</div>
             <div class="frame-grid" id="slotsCmpLru"></div>
             <div class="svg-well">
-              <svg id="svgCmpLru" viewBox="0 0 520 92" role="img" aria-label="对比视图 LRU 双向链表"></svg>
+              <svg id="svgCmpLru" viewBox="0 0 520 90" role="img" aria-label="对比视图 LRU 双向链表"></svg>
             </div>
-            <div class="evict-row" id="evictCmpLru"><span>已淘汰：暂无</span></div>
+            <div class="evict-row empty-hide" id="evictCmpLru"></div>
           </div>
 
-          <div class="compare-col">
-            <div class="zone-head">
-              <span class="zone-title"><span class="zone-pip lfu"></span>LFU · 历史累计频次</span>
-              <span class="zone-note">看频次 · 忽略衰减</span>
+          <!-- 右：LFU（命中率、检验阶段、僵尸数直接集成在头部） -->
+          <div class="engine-module lfu-accent">
+            <div class="module-head">
+              <div class="module-title-group">
+                <span class="module-name">LFU</span>
+                <span class="status-chip idle" id="cmpStatusLfu">待运行</span>
+              </div>
+              <div class="inline-metrics">
+                <span class="metric-pill rate-lfu" id="cmpRateLfu">0.0%</span>
+                <span class="metric-pill" id="cmpPhaseLfu">检验 —</span>
+                <span class="metric-pill zombie" id="cmpZombieLfu" style="display:none;">僵尸 0</span>
+              </div>
             </div>
+
+            <div class="cause-line lfu" id="cmpCauseLfu">等待首条页面请求进入。</div>
             <div class="frame-grid" id="slotsCmpLfu"></div>
             <div class="svg-well">
-              <svg id="svgCmpLfu" viewBox="0 0 520 144" role="img" aria-label="对比视图 LFU 多级频次桶"></svg>
+              <svg id="svgCmpLfu" viewBox="0 0 520 140" role="img" aria-label="对比视图 LFU 频次桶"></svg>
             </div>
-            <div class="evict-row" id="evictCmpLfu"><span>已淘汰：暂无</span></div>
+            <div class="evict-row empty-hide" id="evictCmpLfu"></div>
           </div>
         </div>
 
-        <!-- 命中率分叉演化面积折线图 -->
-        <div class="chart-band">
-          <div class="chart-top">
-            <span class="zone-title" style="font-size:13.5px;">命中率演化与分歧拐点</span>
-            <span class="chart-tip" id="chartTip">悬停曲线节点查看单步对比</span>
+        <div class="chart-card">
+          <div class="chart-head">
+            <span class="chart-title">命中率演化曲线（蓝 LRU · 绿 LFU · 橙 分歧步）</span>
+            <span class="chart-readout" id="chartReadout">当前差值 0.0%</span>
           </div>
           <div class="svg-well">
-            <svg id="svgChart" viewBox="0 0 860 186" role="img" aria-label="LRU 与 LFU 命中率演化对比折线图"></svg>
+            <svg id="svgChart" viewBox="0 0 860 156" role="img" aria-label="LRU 与 LFU 命中率演化对比图"></svg>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="next-rail">
-          <span class="next-hint" id="cmpTakeaway"><strong>优劣结论：</strong>全表扫描下 LFU 凭频次壁垒完胜 LRU；切换「对决 2」可看工作集漂移下的反转。</span>
-          <button class="btn-step" id="btnCmpToggleDuel" type="button">切换至对决 2：历史频次僵死 →</button>
+    <!-- ========================================================
+         03-B: 算法对比 · 核心对照（一屏优劣总结）
+         ======================================================== -->
+    <section class="view-panel" id="panelCmpSummary">
+      <div class="gemini-shell">
+        <div class="surface-card matrix-card">
+          <div class="intro-head" style="padding-bottom:12px;">
+            <div>
+              <h1 class="intro-title">LRU 与 LFU 优劣对照</h1>
+              <p class="intro-oneliner">两者分别只捕捉「时间」与「频次」单一维度，工业内核通过分代或时钟衰减取长补短。</p>
+            </div>
+            <button class="btn-accent" id="btnBackCmpDemo" type="button">返回同屏对比 →</button>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>策略</th>
+                  <th>淘汰依据与盲区</th>
+                  <th>抗全表扫描</th>
+                  <th>抗历史僵死</th>
+                  <th>典型工业演进</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="font-weight:800; color:var(--accent-main);">原生 LRU</td>
+                  <td>看最近次序 · 忽略频次</td>
+                  <td style="color:var(--danger-main); font-weight:700;">弱（扫描误杀热页）</td>
+                  <td style="color:var(--lfu-main); font-weight:700;">强（自然时间淘汰）</td>
+                  <td>MySQL InnoDB Midpoint 5:8</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:800; color:var(--lfu-main);">原生 LFU</td>
+                  <td>看累计频次 · 忽略衰减</td>
+                  <td style="color:var(--lfu-main); font-weight:700;">强（频次壁垒拦截）</td>
+                  <td style="color:var(--danger-main); font-weight:700;">弱（僵尸页锁死槽位）</td>
+                  <td>PostgreSQL Clock / W-TinyLFU</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
 
   </div>
 
-  <!-- 原生轻量算法速览弹窗（点击 LRU / LFU 板块时一笔带过） -->
-  <dialog class="intro-dialog" id="introDialog" closedby="any" aria-labelledby="dlgTitle">
-    <div class="dlg-top">
-      <h2 class="dlg-title lru" id="dlgTitle">LRU 核心速览</h2>
-      <button class="dlg-close-x" id="btnDlgCloseX" type="button" aria-label="关闭弹窗">×</button>
-    </div>
-    <div class="dlg-body" id="dlgBody"></div>
-    <div class="dlg-foot">
-      <span class="dlg-esc-note">点击遮罩或按 Esc 可随时关闭</span>
-      <button class="btn-play" id="btnDlgStart" type="button">进入演练</button>
-    </div>
-  </dialog>
-
   <script>
     /* ==========================================================================
-       1. 统一衔接的精简剧本库（总计仅 3 条高复用序列，零割裂）
+       1. 统一衔接的 3 组精简剧本（每板块仅 2 个场景，默认永远进入第 1 个）
        ========================================================================== */
     const SCENARIOS = {
       NORMAL: {
         id: 'NORMAL',
-        name: '常规局部性',
         stream: ['P1', 'P2', 'P3', 'P4', 'P1', 'P2', 'P5', 'P1'],
         keyPhaseIndex: 1,
         phases: [
           { label: '冷启动填槽', start: 0, end: 3, tone: 'normal' },
-          { label: '热点命中与首次淘汰', start: 4, end: 7, tone: 'warn' }
+          { label: '命中与首次淘汰', start: 4, end: 7, tone: 'warn' }
         ],
         roleOf: (p) => (p === 'P1' || p === 'P2') ? 'HOT' : 'NORMAL'
       },
       POLLUTION: {
         id: 'POLLUTION',
-        name: '全表扫描冲击',
         stream: ['H1', 'H2', 'H3', 'P4', 'H1', 'H2', 'H3', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3'],
         keyPhaseIndex: 2,
         phases: [
           { label: '1. 建立热点', start: 0, end: 6, tone: 'normal' },
-          { label: '2. 冷扫描冲击', start: 7, end: 10, tone: 'warn' },
+          { label: '2. 全表扫描', start: 7, end: 10, tone: 'warn' },
           { label: '3. 热点回访', start: 11, end: 13, tone: 'alert' }
         ],
         roleOf: (p) => p.startsWith('H') ? 'HOT' : (p.startsWith('S') ? 'SCAN' : 'NORMAL')
       },
       SCLEROSIS: {
         id: 'SCLEROSIS',
-        name: '历史频次僵死',
         stream: ['G1', 'G2', 'G3', 'G1', 'G2', 'G3', 'G1', 'G2', 'G3', 'N1', 'N2', 'N3', 'N1', 'N2', 'N3', 'N1', 'N2', 'N3'],
         keyPhaseIndex: 2,
         phases: [
@@ -1682,42 +1500,35 @@
       }
     };
 
-    const MODULE_DEFAULT_SCENARIO = {
-      lru: 'NORMAL',
-      lfu: 'NORMAL',
-      compare: 'POLLUTION'
-    };
-
-    const INTRO_COPY = {
+    const MODULE_CFG = {
       lru: {
-        title: 'LRU（最近最少使用）· 原理速览',
-        cls: 'lru',
-        btnCls: 'btn-play',
-        btnText: '开始 LRU 演练',
-        html: `
-          <div class="dlg-point"><strong>置换规则：</strong>依据<strong>最近访问次序</strong>调度（哈希表 + 双向链表 O(1)）。命中页移至 MRU 头，满槽淘汰 LRU 尾。</div>
-          <div class="dlg-point pro"><strong>优势：</strong>自带时间遗忘能力，业务切换至新工作集时迅速适应。</div>
-          <div class="dlg-point con"><strong>短板：</strong>忽略累计频次，一次全表扫描即可将高频核心热页全部挤出。</div>
-        `
+        defaultSc: 'NORMAL',
+        subtabs: [
+          { id: 'intro', label: '算法介绍', panel: 'panelLruIntro' },
+          { id: 'sim', label: '动画演示', panel: 'panelLruSim' }
+        ]
       },
       lfu: {
-        title: 'LFU（最不经常使用）· 原理速览',
-        cls: 'lfu',
-        btnCls: 'btn-play lfu',
-        btnText: '开始 LFU 演练',
-        html: `
-          <div class="dlg-point"><strong>置换规则：</strong>依据<strong>历史累计频次</strong>调度（多级频次桶 + 桶内 FIFO，严格 O(1)）。命中升入高频桶，满槽淘汰 min_freq 桶首位。</div>
-          <div class="dlg-point pro"><strong>优势：</strong>高频壁垒隔绝一次性全表扫描，冷页无法冲毁核心热页。</div>
-          <div class="dlg-point con"><strong>短板：</strong>缺乏时间衰减，历史高频页冷却后形成「僵尸锁槽」，令新热点饥饿。</div>
-        `
+        defaultSc: 'NORMAL',
+        subtabs: [
+          { id: 'intro', label: '算法介绍', panel: 'panelLfuIntro' },
+          { id: 'sim', label: '动画演示', panel: 'panelLfuSim' }
+        ]
+      },
+      compare: {
+        defaultSc: 'POLLUTION',
+        subtabs: [
+          { id: 'demo', label: '同屏对比', panel: 'panelCmpDemo' },
+          { id: 'summary', label: '优劣对照', panel: 'panelCmpSummary' }
+        ]
       }
     };
 
     const ROLE_CLS = { HOT: 'role-hot', SCAN: 'role-scan', GHOST: 'role-ghost', NEW: 'role-new', NORMAL: '' };
-    const STATUS_CN = { IDLE: '待运行', HIT: '命中', MISS: '冷加载', EVICT: '淘汰置换' };
+    const STATUS_CN = { IDLE: '待运行', HIT: '命中', MISS: '冷加载', EVICT: '淘汰' };
 
     /* ==========================================================================
-       2. LRU & O(1) LFU 仿真内核
+       2. LRU & O(1) LFU 仿真引擎
        ========================================================================== */
     class LRUEngine {
       constructor(cap) {
@@ -1851,10 +1662,11 @@
     }
 
     /* ==========================================================================
-       3. 全局状态（默认进入：模块 1 LRU · 场景 1 常规局部性）
+       3. 全局状态（默认首屏：01 LRU · 算法介绍；演示始终默认场景 1）
        ========================================================================== */
     const state = {
       module: 'lru',
+      subtab: 'intro',
       scenarioId: 'NORMAL',
       cap: 4,
       stream: [...SCENARIOS.NORMAL.stream],
@@ -1862,7 +1674,7 @@
       isPlaying: false,
       timerId: null,
       speedFactor: 1,
-      speed: 1250,
+      speed: 1200,
       lru: null,
       lfu: null,
       lastLru: null,
@@ -1892,7 +1704,7 @@
     }
 
     /* ==========================================================================
-       4. 主题系统（modern-web-guidance: color-scheme + matchMedia）
+       4. Gemini 双主题系统 (modern-web-guidance: color-scheme + matchMedia)
        ========================================================================== */
     const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -1944,106 +1756,72 @@
       const cs = getComputedStyle(document.documentElement);
       const v = (k, fb) => cs.getPropertyValue(k).trim() || fb;
       return {
-        blue: v('--blue-main', '#1d4ed8'),
-        blueSoft: v('--blue-soft', '#eff6ff'),
-        emerald: v('--emerald-main', '#047857'),
-        emeraldSoft: v('--emerald-soft', '#ecfdf5'),
-        amber: v('--amber-bright', '#d97706'),
-        amberSoft: v('--amber-soft', '#fffbeb'),
-        rose: v('--rose-bright', '#e11d48'),
-        roseSoft: v('--rose-soft', '#fff1f2'),
-        card: v('--surface-card', '#ffffff'),
-        border: v('--border-strong', '#c5beb0'),
-        grid: v('--border-subtle', '#ded9ce'),
-        text: v('--text-main', '#12161f'),
-        muted: v('--text-muted', '#6c7688')
+        blue: v('--accent-main', '#1A73E8'),
+        blueSoft: v('--accent-soft', '#EDF4FF'),
+        lfu: v('--lfu-main', '#137333'),
+        lfuSoft: v('--lfu-soft', '#E6F4EA'),
+        warn: v('--warn-main', '#B06000'),
+        warnSoft: v('--warn-soft', '#FEF7E0'),
+        danger: v('--danger-main', '#C5221F'),
+        dangerSoft: v('--danger-soft', '#FCE8E6'),
+        card: v('--surface-card', '#FFFFFF'),
+        border: v('--border-strong', '#C9CFD8'),
+        grid: v('--border-subtle', '#E3E5E8'),
+        text: v('--text-main', '#1F1F1F'),
+        muted: v('--text-muted', '#6E7275')
       };
     }
 
     /* ==========================================================================
-       5. 轻量弹窗控制（<dialog closedby="any"> + Safari 兼容回退）
-       ========================================================================== */
-    const introDialog = document.getElementById('introDialog');
-
-    function openIntroModal(mod) {
-      const copy = INTRO_COPY[mod];
-      if (!copy || !introDialog) return;
-      pause();
-      const titleEl = document.getElementById('dlgTitle');
-      titleEl.textContent = copy.title;
-      titleEl.className = `dlg-title ${copy.cls}`;
-      document.getElementById('dlgBody').innerHTML = copy.html;
-      const startBtn = document.getElementById('btnDlgStart');
-      startBtn.className = copy.btnCls;
-      startBtn.textContent = copy.btnText;
-      if (!introDialog.open) introDialog.showModal();
-    }
-
-    if (introDialog && !('closedBy' in HTMLDialogElement.prototype)) {
-      introDialog.addEventListener('click', (event) => {
-        if (event.target !== introDialog) return;
-        const rect = introDialog.getBoundingClientRect();
-        const inside = rect.top <= event.clientY && event.clientY <= rect.top + rect.height
-          && rect.left <= event.clientX && event.clientX <= rect.left + rect.width;
-        if (!inside) introDialog.close();
-      });
-    }
-
-    /* ==========================================================================
-       6. 出版级 SVG 渲染（双向链表 + 频次桶 + 命中率面积折线图）
+       5. SVG 拓扑与演化曲线
        ========================================================================== */
     function renderLruSvg(svgId, engine, lastEv, width) {
       const svg = document.getElementById(svgId);
       if (!svg) return;
       const c = palette();
       const pages = engine.pages;
-      const H = 92;
+      const H = 90;
       svg.setAttribute('viewBox', `0 0 ${width} ${H}`);
 
       if (pages.length === 0) {
-        svg.innerHTML = `<text x="${width / 2}" y="50" text-anchor="middle" font-size="12.5" fill="${c.muted}">空链表 · 等待首个页面进入 MRU 头部</text>`;
+        svg.innerHTML = `<text x="${width / 2}" y="49" text-anchor="middle" font-size="12" fill="${c.muted}">MRU 头部 ⇄ 空链表 ⇄ LRU 尾部</text>`;
         return;
       }
 
       const victim = engine.nextVictim();
-      const padL = 82, padR = 86;
+      const padL = 78, padR = 82;
       const n = pages.length;
-      const nodeW = Math.min(82, Math.floor((width - padL - padR - Math.max(0, n - 1) * 28) / n));
-      const gap = n > 1 ? Math.min(38, Math.floor((width - padL - padR - nodeW * n) / (n - 1))) : 0;
+      const nodeW = Math.min(80, Math.floor((width - padL - padR - Math.max(0, n - 1) * 26) / n));
+      const gap = n > 1 ? Math.min(36, Math.floor((width - padL - padR - nodeW * n) / (n - 1))) : 0;
       const totalW = n * nodeW + Math.max(0, n - 1) * gap;
       const startX = Math.max(padL, Math.floor((width - totalW) / 2));
-      const cy = 54;
+      const cy = 53;
 
       let out = `
         <defs>
-          <marker id="mruArr_${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <marker id="mruA_${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
             <path d="M0,0.5 L5.5,3 L0,5.5 Z" fill="${c.blue}"/>
           </marker>
         </defs>
-        <rect x="8" y="${cy - 13}" width="64" height="26" rx="13" fill="${c.blueSoft}" stroke="${c.blue}" stroke-width="1"/>
-        <text x="40" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="${c.blue}">MRU 头</text>
-        <rect x="${width - 74}" y="${cy - 13}" width="66" height="26" rx="13" fill="${c.roseSoft}" stroke="${c.rose}" stroke-width="1"/>
-        <text x="${width - 41}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="${c.rose}">LRU 尾</text>
+        <rect x="8" y="${cy - 13}" width="62" height="26" rx="13" fill="${c.blueSoft}" stroke="${c.blue}" stroke-width="1"/>
+        <text x="39" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.blue}">MRU 头</text>
+        <rect x="${width - 72}" y="${cy - 13}" width="64" height="26" rx="13" fill="${c.dangerSoft}" stroke="${c.danger}" stroke-width="1"/>
+        <text x="${width - 40}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.danger}">LRU 尾</text>
       `;
 
       pages.forEach((p, i) => {
         const x = startX + i * (nodeW + gap);
         const isHead = i === 0 && lastEv && lastEv.page === p;
         const isTail = p === victim;
-        const fill = isHead ? c.blueSoft : (isTail ? c.roseSoft : c.card);
-        const stroke = isHead ? c.blue : (isTail ? c.rose : c.border);
-
         out += `
-          <rect x="${x}" y="${cy - 17}" width="${nodeW}" height="34" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${isHead || isTail ? 1.8 : 1.2}" ${isTail ? 'stroke-dasharray="4 2"' : ''}/>
-          <text x="${x + nodeW / 2}" y="${cy + 5}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="${isHead ? c.blue : (isTail ? c.rose : c.text)}">${p}</text>
+          <rect x="${x}" y="${cy - 16}" width="${nodeW}" height="32" rx="8" fill="${isHead ? c.blueSoft : (isTail ? c.dangerSoft : c.card)}" stroke="${isHead ? c.blue : (isTail ? c.danger : c.border)}" stroke-width="${isHead || isTail ? 1.8 : 1.2}" ${isTail ? 'stroke-dasharray="4 2"' : ''}/>
+          <text x="${x + nodeW / 2}" y="${cy + 5}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13.5" font-weight="800" fill="${isHead ? c.blue : (isTail ? c.danger : c.text)}">${p}</text>
         `;
-
         if (i < n - 1) {
-          const x1 = x + nodeW + 4;
-          const x2 = x + nodeW + gap - 4;
+          const x1 = x + nodeW + 4, x2 = x + nodeW + gap - 4;
           out += `
-            <line x1="${x1}" y1="${cy - 4}" x2="${x2}" y2="${cy - 4}" stroke="${c.muted}" stroke-width="1.3"/>
-            <line x1="${x1}" y1="${cy + 4}" x2="${x2}" y2="${cy + 4}" stroke="${c.muted}" stroke-width="1.3"/>
+            <line x1="${x1}" y1="${cy - 4}" x2="${x2}" y2="${cy - 4}" stroke="${c.muted}" stroke-width="1.2"/>
+            <line x1="${x1}" y1="${cy + 4}" x2="${x2}" y2="${cy + 4}" stroke="${c.muted}" stroke-width="1.2"/>
             <polygon points="${x2},${cy - 4} ${x2 - 4},${cy - 7} ${x2 - 4},${cy - 1}" fill="${c.muted}"/>
             <polygon points="${x1},${cy + 4} ${x1 + 4},${cy + 1} ${x1 + 4},${cy + 7}" fill="${c.muted}"/>
           `;
@@ -2055,11 +1833,11 @@
         if (lastEv.status === 'HIT' && lastEv.fromIdx > 0) {
           const sx = startX + Math.min(lastEv.fromIdx, n - 1) * (nodeW + gap) + nodeW / 2;
           out += `
-            <path d="M${sx},${cy - 19} Q${(sx + hx) / 2},4 ${hx},${cy - 20}" fill="none" stroke="${c.blue}" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#mruArr_${svgId})"/>
-            <text x="${(sx + hx) / 2}" y="13" text-anchor="middle" font-size="10.5" font-weight="800" fill="${c.blue}">命中提至 MRU 头</text>
+            <path d="M${sx},${cy - 18} Q${(sx + hx) / 2},4 ${hx},${cy - 19}" fill="none" stroke="${c.blue}" stroke-width="1.6" stroke-dasharray="4 2" marker-end="url(#mruA_${svgId})"/>
+            <text x="${(sx + hx) / 2}" y="13" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c.blue}">命中置顶</text>
           `;
         } else if (lastEv.status !== 'HIT') {
-          out += `<text x="${hx}" y="22" text-anchor="middle" font-size="10.5" font-weight="800" fill="${c.blue}">↓ 新载入 MRU 头</text>`;
+          out += `<text x="${hx}" y="20" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c.blue}">↓ 载入头部</text>`;
         }
       }
       svg.innerHTML = out;
@@ -2070,54 +1848,50 @@
       if (!svg) return;
       const c = palette();
       const shelves = engine.getShelves();
-      const rowH = 38;
-      const H = Math.max(92, shelves.length * rowH + 22);
+      const rowH = 36;
+      const H = Math.max(90, shelves.length * rowH + 20);
       svg.setAttribute('viewBox', `0 0 ${width} ${H}`);
 
       if (shelves.length === 0) {
-        svg.innerHTML = `<text x="${width / 2}" y="${H / 2 + 4}" text-anchor="middle" font-size="12.5" fill="${c.muted}">暂无频次桶 · 等待首个页面挂入 Freq=1 桶</text>`;
+        svg.innerHTML = `<text x="${width / 2}" y="${H / 2 + 4}" text-anchor="middle" font-size="12" fill="${c.muted}">min_freq → 空频次桶</text>`;
         return;
       }
 
       let out = `
         <defs>
-          <marker id="minA_${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-            <path d="M0,0.5 L5.5,3 L0,5.5 Z" fill="${c.emerald}"/>
+          <marker id="minF_${svgId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0.5 L5.5,3 L0,5.5 Z" fill="${c.lfu}"/>
           </marker>
         </defs>
       `;
 
       shelves.forEach((sh, rIdx) => {
-        const y = 12 + rIdx * rowH;
-        const cy = y + 15;
+        const y = 10 + rIdx * rowH, cy = y + 14;
         if (rIdx < shelves.length - 1) {
-          out += `<line x1="116" y1="${y + 30}" x2="116" y2="${y + rowH}" stroke="${c.muted}" stroke-width="1.3" stroke-dasharray="2 2"/>`;
+          out += `<line x1="114" y1="${y + 28}" x2="114" y2="${y + rowH}" stroke="${c.muted}" stroke-width="1.2" stroke-dasharray="2 2"/>`;
         }
         if (sh.isMin) {
           out += `
-            <text x="10" y="${cy + 4}" font-family="ui-monospace, monospace" font-size="10.5" font-weight="800" fill="${c.emerald}">min_freq</text>
-            <line x1="63" y1="${cy}" x2="79" y2="${cy}" stroke="${c.emerald}" stroke-width="1.8" marker-end="url(#minA_${svgId})"/>
+            <text x="10" y="${cy + 4}" font-family="ui-monospace, monospace" font-size="10.5" font-weight="800" fill="${c.lfu}">min_freq</text>
+            <line x1="63" y1="${cy}" x2="78" y2="${cy}" stroke="${c.lfu}" stroke-width="1.6" marker-end="url(#minF_${svgId})"/>
           `;
         }
         out += `
-          <rect x="84" y="${y}" width="${width - 94}" height="30" rx="8" fill="${sh.isMin ? c.emeraldSoft : c.card}" stroke="${sh.isMin ? c.emerald : c.grid}" stroke-width="${sh.isMin ? 1.5 : 1}"/>
-          <rect x="90" y="${y + 4}" width="66" height="22" rx="6" fill="${c.card}" stroke="${sh.isMin ? c.emerald : c.border}"/>
-          <text x="123" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${sh.isMin ? c.emerald : c.text}">Freq=${sh.freq}</text>
+          <rect x="83" y="${y}" width="${width - 92}" height="28" rx="8" fill="${sh.isMin ? c.lfuSoft : c.card}" stroke="${sh.isMin ? c.lfu : c.grid}" stroke-width="${sh.isMin ? 1.5 : 1}"/>
+          <rect x="88" y="${y + 3}" width="64" height="22" rx="6" fill="${c.card}" stroke="${sh.isMin ? c.lfu : c.border}"/>
+          <text x="120" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${sh.isMin ? c.lfu : c.text}">Freq=${sh.freq}</text>
         `;
-
-        let cx = 170;
+        let cx = 164;
         sh.pages.forEach((p, idx) => {
           const isVic = sh.victimPage === p;
           const isAsc = lastEv && lastEv.page === p && lastEv.status === 'HIT';
-          const cw = isVic ? 78 : 54;
+          const cw = isVic ? 74 : 52;
           out += `
-            <rect x="${cx}" y="${y + 4}" width="${cw}" height="22" rx="6" fill="${isAsc ? c.emeraldSoft : (isVic ? c.roseSoft : c.card)}" stroke="${isAsc ? c.emerald : (isVic ? c.rose : c.border)}" stroke-width="${isAsc || isVic ? 1.6 : 1.1}" ${isVic ? 'stroke-dasharray="3 2"' : ''}/>
-            <text x="${cx + cw / 2}" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="800" fill="${isAsc ? c.emerald : (isVic ? c.rose : c.text)}">${isVic ? p + '·最老' : p}</text>
+            <rect x="${cx}" y="${y + 3}" width="${cw}" height="22" rx="6" fill="${isAsc ? c.lfuSoft : (isVic ? c.dangerSoft : c.card)}" stroke="${isAsc ? c.lfu : (isVic ? c.danger : c.border)}" stroke-width="${isAsc || isVic ? 1.6 : 1.1}" ${isVic ? 'stroke-dasharray="3 2"' : ''}/>
+            <text x="${cx + cw / 2}" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${isAsc ? c.lfu : (isVic ? c.danger : c.text)}">${isVic ? p + '·最老' : p}</text>
           `;
-          if (idx < sh.pages.length - 1) {
-            out += `<text x="${cx + cw + 9}" y="${cy + 4}" text-anchor="middle" font-size="11" fill="${c.muted}">→</text>`;
-          }
-          cx += cw + 18;
+          if (idx < sh.pages.length - 1) out += `<text x="${cx + cw + 8}" y="${cy + 4}" text-anchor="middle" font-size="11" fill="${c.muted}">→</text>`;
+          cx += cw + 16;
         });
       });
 
@@ -2128,23 +1902,22 @@
       const svg = document.getElementById('svgChart');
       if (!svg) return;
       const c = palette();
-      const W = 860, H = 186;
-      const padL = 42, padR = 20, padT = 24, padB = 26;
-      const plotW = W - padL - padR;
-      const plotH = H - padT - padB;
+      const W = 860, H = 156;
+      const padL = 40, padR = 18, padT = 20, padB = 24;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
       const total = Math.max(1, state.stream.length);
       const xFor = (s) => padL + ((s - 1) / Math.max(1, total - 1)) * plotW;
       const yFor = (pct) => padT + plotH - (pct / 100) * plotH;
 
       let out = `
         <defs>
-          <linearGradient id="gLru" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c.blue}" stop-opacity="0.24"/>
+          <linearGradient id="gmLru" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.blue}" stop-opacity="0.20"/>
             <stop offset="100%" stop-color="${c.blue}" stop-opacity="0.01"/>
           </linearGradient>
-          <linearGradient id="gLfu" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c.emerald}" stop-opacity="0.24"/>
-            <stop offset="100%" stop-color="${c.emerald}" stop-opacity="0.01"/>
+          <linearGradient id="gmLfu" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.lfu}" stop-opacity="0.20"/>
+            <stop offset="100%" stop-color="${c.lfu}" stop-opacity="0.01"/>
           </linearGradient>
         </defs>
       `;
@@ -2155,38 +1928,32 @@
         const gap = plotW / Math.max(2, total - 1);
         const x1 = Math.max(padL, xFor(ph.start + 1) - gap * 0.35);
         const x2 = Math.min(W - padR, xFor(ph.end + 1) + gap * 0.35);
-        out += `<rect x="${x1.toFixed(1)}" y="${padT}" width="${Math.max(4, x2 - x1).toFixed(1)}" height="${plotH}" rx="4" fill="${ph.tone === 'alert' ? c.roseSoft : c.amberSoft}" opacity="0.82"/>`;
+        out += `<rect x="${x1.toFixed(1)}" y="${padT}" width="${Math.max(4, x2 - x1).toFixed(1)}" height="${plotH}" rx="4" fill="${ph.tone === 'alert' ? c.dangerSoft : c.warnSoft}" opacity="0.78"/>`;
       });
 
       [0, 50, 100].forEach(val => {
         const y = yFor(val);
         out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${c.grid}" stroke-width="1" stroke-dasharray="${val === 0 ? '' : '3 3'}"/>`;
-        out += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" font-family="ui-monospace, monospace" fill="${c.muted}">${val}%</text>`;
+        out += `<text x="${padL - 7}" y="${y + 4}" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="${c.muted}">${val}%</text>`;
       });
 
       state.stream.forEach((p, idx) => {
-        out += `<text x="${xFor(idx + 1).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="${c.muted}">${p}</text>`;
+        out += `<text x="${xFor(idx + 1).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="${c.muted}">${p}</text>`;
       });
 
       const done = state.precomputed.slice(0, state.stepIndex);
-      if (done.length === 0) {
-        out += `<text x="${(padL + plotW / 2).toFixed(1)}" y="${(padT + plotH / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" fill="${c.muted}">点击「开始演示」或「下个分歧点」绘制命中率对比曲线</text>`;
-        svg.innerHTML = out;
-        return;
-      }
+      if (done.length === 0) { svg.innerHTML = out; return; }
 
       let markedFirst = false;
       done.forEach(r => {
         if (!r.isDiv) return;
         const x = xFor(r.step);
-        out += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="${c.amber}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.72"/>`;
+        out += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="${c.warn}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.7"/>`;
         if (!markedFirst) {
           markedFirst = true;
-          const bx = Math.min(W - padR - 46, Math.max(padL + 46, x));
-          out += `
-            <rect x="${(bx - 42).toFixed(1)}" y="3" width="84" height="17" rx="8.5" fill="${c.amberSoft}" stroke="${c.amber}"/>
-            <text x="${bx.toFixed(1)}" y="15" text-anchor="middle" font-size="10" font-weight="800" fill="${c.amber}">第 ${r.step} 步分叉</text>
-          `;
+          const bx = Math.min(W - padR - 42, Math.max(padL + 42, x));
+          out += `<rect x="${(bx - 38).toFixed(1)}" y="2" width="76" height="15" rx="7.5" fill="${c.warnSoft}" stroke="${c.warn}"/>
+                  <text x="${bx.toFixed(1)}" y="13" text-anchor="middle" font-size="9.5" font-weight="800" fill="${c.warn}">第${r.step}步分叉</text>`;
         }
       });
 
@@ -2194,20 +1961,19 @@
         const bY = yFor(0).toFixed(1);
         const p1 = done.map(r => `${xFor(r.step).toFixed(1)},${yFor(r.lruRate).toFixed(1)}`);
         const p2 = done.map(r => `${xFor(r.step).toFixed(1)},${yFor(r.lfuRate).toFixed(1)}`);
-        const fX = xFor(done[0].step).toFixed(1);
-        const lX = xFor(done[done.length - 1].step).toFixed(1);
-        out += `<polygon points="${fX},${bY} ${p1.join(' ')} ${lX},${bY}" fill="url(#gLru)"/>`;
-        out += `<polygon points="${fX},${bY} ${p2.join(' ')} ${lX},${bY}" fill="url(#gLfu)"/>`;
-        out += `<polyline fill="none" stroke="${c.blue}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${p1.join(' ')}"/>`;
-        out += `<polyline fill="none" stroke="${c.emerald}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${p2.join(' ')}"/>`;
+        const fX = xFor(done[0].step).toFixed(1), lX = xFor(done[done.length - 1].step).toFixed(1);
+        out += `<polygon points="${fX},${bY} ${p1.join(' ')} ${lX},${bY}" fill="url(#gmLru)"/>`;
+        out += `<polygon points="${fX},${bY} ${p2.join(' ')} ${lX},${bY}" fill="url(#gmLfu)"/>`;
+        out += `<polyline fill="none" stroke="${c.blue}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${p1.join(' ')}"/>`;
+        out += `<polyline fill="none" stroke="${c.lfu}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${p2.join(' ')}"/>`;
       }
 
       done.forEach((r, idx) => {
         const last = idx === done.length - 1;
         const x = xFor(r.step);
-        const rad = last ? 4.8 : 3.0;
-        out += `<circle cx="${x.toFixed(1)}" cy="${yFor(r.lruRate).toFixed(1)}" r="${rad}" fill="${c.blue}" stroke="${c.card}" stroke-width="1.3"/>`;
-        out += `<circle cx="${x.toFixed(1)}" cy="${yFor(r.lfuRate).toFixed(1)}" r="${rad}" fill="${c.emerald}" stroke="${c.card}" stroke-width="1.3"/>`;
+        const rad = last ? 4.4 : 2.8;
+        out += `<circle cx="${x.toFixed(1)}" cy="${yFor(r.lruRate).toFixed(1)}" r="${rad}" fill="${c.blue}" stroke="${c.card}" stroke-width="1.2"/>`;
+        out += `<circle cx="${x.toFixed(1)}" cy="${yFor(r.lfuRate).toFixed(1)}" r="${rad}" fill="${c.lfu}" stroke="${c.card}" stroke-width="1.2"/>`;
         out += `<rect class="c-hit" data-step="${r.step}" x="${(x - 16).toFixed(1)}" y="${padT}" width="32" height="${plotH}" fill="transparent" style="cursor:pointer;"/>`;
       });
 
@@ -2216,11 +1982,11 @@
         el.addEventListener('mouseenter', () => {
           const st = parseInt(el.getAttribute('data-step'), 10);
           const r = state.precomputed[st - 1];
-          const tip = document.getElementById('chartTip');
-          if (!r || !tip) return;
+          const rd = document.getElementById('chartReadout');
+          if (!r || !rd) return;
           const t1 = r.lru.evicted ? `淘汰 ${r.lru.evicted}` : STATUS_CN[r.lru.status];
           const t2 = r.lfu.evicted ? `淘汰 ${r.lfu.evicted}` : STATUS_CN[r.lfu.status];
-          tip.textContent = `第 ${r.step} 步 (${r.page}) · LRU ${r.lruRate.toFixed(1)}% [${t1}] vs LFU ${r.lfuRate.toFixed(1)}% [${t2}]`;
+          rd.textContent = `第 ${r.step} 步 (${r.page}) · LRU ${r.lruRate.toFixed(1)}% [${t1}] vs LFU ${r.lfuRate.toFixed(1)}% [${t2}]`;
         });
         el.addEventListener('click', () => seekTo(parseInt(el.getAttribute('data-step'), 10)));
       });
@@ -2236,7 +2002,7 @@
     }
 
     /* ==========================================================================
-       7. DOM 渲染器（槽位、流水线、替换原因与比分）
+       6. DOM 渲染（所有有效信息紧凑内嵌在演示模块内）
        ========================================================================== */
     function renderPhases(id) {
       const el = document.getElementById(id);
@@ -2262,7 +2028,6 @@
         if (idx === state.stepIndex) btn.classList.add('now');
         else if (idx < state.stepIndex) btn.classList.add('done');
         btn.textContent = p;
-        btn.title = `跳至第 ${idx + 1} 步 (${p})`;
         btn.addEventListener('click', () => seekTo(idx + 1));
         w.appendChild(btn);
 
@@ -2277,8 +2042,7 @@
         const dots = document.createElement('div');
         dots.className = 's-dots';
         if (mode === 'both') {
-          const d1 = document.createElement('span');
-          const d2 = document.createElement('span');
+          const d1 = document.createElement('span'), d2 = document.createElement('span');
           d1.className = 's-dot'; d2.className = 's-dot';
           if (idx < state.stepIndex && rec) {
             d1.classList.add(rec.lru.status === 'HIT' ? 'lru-hit' : 'miss');
@@ -2297,7 +2061,6 @@
         w.appendChild(dots);
         el.appendChild(w);
       });
-
       const nowEl = el.querySelector('.s-card.now');
       if (nowEl) nowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     }
@@ -2308,13 +2071,8 @@
       const frames = engine.frames;
       if (el.children.length !== frames.length) {
         el.innerHTML = '';
-        frames.forEach(() => {
-          const d = document.createElement('div');
-          d.className = 'frame-tile';
-          el.appendChild(d);
-        });
+        frames.forEach(() => { const d = document.createElement('div'); d.className = 'frame-tile'; el.appendChild(d); });
       }
-
       const victim = engine.nextVictim();
       const maxF = Math.max(3, ...frames.map(x => (isLFU ? x.freq : x.actualFreq) || 1));
 
@@ -2323,10 +2081,9 @@
         tile.className = 'frame-tile';
         if (!f.page) {
           tile.classList.add('empty');
-          tile.innerHTML = `<span class="f-idx">F${f.id}</span><span style="font-size:12px; color:var(--text-muted); font-weight:600;">空闲槽</span>`;
+          tile.innerHTML = `<span class="f-idx">F${f.id}</span><span style="font-size:12px; color:var(--text-muted); font-weight:600;">空闲</span>`;
           return;
         }
-
         const isTarget = lastEv && lastEv.page === f.page;
         const isVictim = victim === f.page;
         const idle = Math.max(0, state.stepIndex - f.lastStep);
@@ -2334,7 +2091,6 @@
 
         if (isVictim) tile.classList.add('next-victim');
         if (isZombie) tile.classList.add('zombie');
-
         if (isTarget) {
           if (lastEv.status === 'HIT') { void tile.offsetWidth; tile.classList.add('hit-on', 'anim-hit'); }
           else if (lastEv.status === 'MISS') { void tile.offsetWidth; tile.classList.add('evict-on', 'anim-in'); }
@@ -2359,7 +2115,6 @@
           <div class="f-meta"><span class="f-primary">${primary}</span><span class="f-sub ${subWarn ? 'warn' : ''}">${sub}</span></div>
           <div class="f-bar"><div class="f-bar-fill ${isZombie ? 'zombie' : (isLFU ? 'lfu' : '')}" style="transform:scaleX(${scale});"></div></div>
         `;
-
         if (isTarget && lastEv.status === 'EVICT' && lastEv.evicted) {
           const fl = document.createElement('span');
           fl.className = 'evict-float';
@@ -2373,145 +2128,133 @@
       const el = document.getElementById(id);
       if (!el) return;
       if (engine.evictedLog.length === 0) {
-        el.innerHTML = '<span>已淘汰对象：暂无</span>';
+        el.classList.add('empty-hide');
+        el.innerHTML = '';
         return;
       }
-      el.innerHTML = `<span>已淘汰 (${engine.evictedLog.length})：</span>` + engine.evictedLog.map(item => {
+      el.classList.remove('empty-hide');
+      el.innerHTML = `<span>已淘汰：</span>` + engine.evictedLog.map(item => {
         const cls = item.isMistake ? 'bad' : (item.isGood ? 'good' : '');
         const tag = item.isMistake ? (item.role === 'NEW' ? ' 饥饿' : ` 误杀F=${item.freq}`) : (item.isGood ? ' 拦截' : '');
         return `<span class="ev-pill ${cls}">${item.page}${tag}</span>`;
       }).join('');
     }
 
-    function reasonText(ev, isLFU) {
-      if (!ev) return { title: '点击「开始演示」或「下一步」开始推演', sub: isLFU ? '按累计频次与最低桶 FIFO 决定淘汰' : '按最近访问次序决定淘汰' };
+    function buildCauseHtml(ev, isLFU) {
+      if (!ev) return '等待首条页面请求进入。';
       if (ev.status === 'HIT') {
         return isLFU
-          ? { title: `命中 ${ev.page} → 频次升至 Freq=${ev.newFreq}`, sub: `从 Freq=${ev.oldFreq} 桶跃迁至 Freq=${ev.newFreq} 桶，远离淘汰区` }
-          : { title: `命中 ${ev.page} → 提至 MRU 头部`, sub: '刷新最近访问位次为 #1，降低被淘汰风险' };
+          ? `<strong>命中 ${ev.page}</strong> · 频次 ${ev.oldFreq} → ${ev.newFreq}，跨桶升级。`
+          : `<strong>命中 ${ev.page}</strong> · 提至 MRU 头部（位次 #1）。`;
       }
       if (ev.status === 'MISS') {
         return isLFU
-          ? { title: `冷加载 ${ev.page} → 挂入 Freq=1 桶`, sub: '存在空闲物理槽位，直接分配无需淘汰' }
-          : { title: `冷加载 ${ev.page} → 置入 MRU 头部`, sub: '存在空闲物理槽位，直接分配无需淘汰' };
+          ? `<strong>冷加载 ${ev.page}</strong> · 填入空闲槽并挂入 Freq=1 桶。`
+          : `<strong>冷加载 ${ev.page}</strong> · 填入空闲槽并置入 MRU 头部。`;
       }
       if (!isLFU) {
         return ev.evictedFreq >= 2
-          ? { title: `淘汰 ${ev.evicted} → 载入 ${ev.page}`, sub: `淘汰原因：${ev.evicted} 处于 LRU 尾最久未用，算法忽略其高频 (Freq=${ev.evictedFreq}) 导致误杀` }
-          : { title: `淘汰 ${ev.evicted} → 载入 ${ev.page}`, sub: `淘汰原因：${ev.evicted} 位于 LRU 尾部，是当前最久未被访问的页面` };
+          ? `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：位于 LRU 尾最久未用，忽视其 Freq=${ev.evictedFreq} 导致热页误杀。`
+          : `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：位于 LRU 尾最久未用。`;
       }
       if (ev.evictedRole === 'NEW') {
-        return { title: `淘汰 ${ev.evicted} → 载入 ${ev.page}`, sub: `淘汰原因：${ev.evicted} 在 min_freq=1 桶首位；早期高频僵尸页占槽不放，导致新页饥饿` };
+        return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：min_freq=1 桶首位，高频僵尸页锁槽致新活跃页饥饿。`;
       }
       if (ev.evictedRole === 'SCAN') {
-        return { title: `淘汰 ${ev.evicted} → 载入 ${ev.page}`, sub: `淘汰原因：一次性冷扫描页停留在 min_freq=1 桶内自相替换，核心热页完好无损` };
+        return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：冷扫描页锁死在 min_freq=1 桶内自替，核心热页完好。`;
       }
-      return { title: `淘汰 ${ev.evicted} → 载入 ${ev.page}`, sub: `淘汰原因：锁定 min_freq=${ev.evictedFreq} 桶，按入桶先后 (FIFO) 驱逐最早进入的 ${ev.evicted}` };
+      return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：锁定 min_freq=${ev.evictedFreq} 桶，按 FIFO 驱逐最早进入页。`;
     }
 
-    function renderTelemetry() {
+    function renderInlineMetrics() {
+      const tot = state.lru.hits + state.lru.misses;
       const rLru = state.lru.hitRateStr();
       const rLfu = state.lfu.hitRateStr();
-      document.getElementById('lruHitRate').textContent = `${rLru}%`;
-      document.getElementById('lfuHitRate').textContent = `${rLfu}%`;
-      document.getElementById('cmpRateLru').textContent = `${rLru}%`;
-      document.getElementById('cmpRateLfu').textContent = `${rLfu}%`;
+      const curPage = state.stepIndex > 0 ? state.stream[state.stepIndex - 1] : '—';
 
-      const setChip = (id, st) => {
+      const setSt = (id, st) => {
         const el = document.getElementById(id);
-        el.className = `badge-chip ${st.toLowerCase()}`;
+        el.className = `status-chip ${st.toLowerCase()}`;
         el.textContent = STATUS_CN[st] || st;
       };
-      setChip('lruStatusChip', state.lru.status);
-      setChip('lfuStatusChip', state.lfu.status);
-      setChip('cmpStatusLru', state.lru.status);
-      setChip('cmpStatusLfu', state.lfu.status);
+      setSt('statusLru', state.lru.status);
+      setSt('statusLfu', state.lfu.status);
+      setSt('cmpStatusLru', state.lru.status);
+      setSt('cmpStatusLfu', state.lfu.status);
 
-      const curPage = state.stepIndex > 0 ? state.stream[state.stepIndex - 1] : '—';
-      document.getElementById('lruCurPage').textContent = curPage;
-      document.getElementById('lfuCurPage').textContent = curPage;
+      document.getElementById('curPageLru').textContent = `当前页 ${curPage}`;
+      document.getElementById('curPageLfu').textContent = `当前页 ${curPage}`;
+      document.getElementById('rateLru').textContent = `命中率 ${rLru}% (${state.lru.hits}/${tot})`;
+      document.getElementById('rateLfu').textContent = `命中率 ${rLfu}% (${state.lfu.hits}/${tot})`;
 
-      const r1 = reasonText(state.lastLru, false);
-      const r2 = reasonText(state.lastLfu, true);
-      document.getElementById('lruReasonTitle').textContent = r1.title;
-      document.getElementById('lruReasonSub').textContent = r1.sub;
-      document.getElementById('lfuReasonTitle').textContent = r2.title;
-      document.getElementById('lfuReasonSub').textContent = r2.sub;
+      document.getElementById('cmpRateLru').textContent = `命中率 ${rLru}% (${state.lru.hits}/${tot})`;
+      document.getElementById('cmpRateLfu').textContent = `命中率 ${rLfu}% (${state.lfu.hits}/${tot})`;
+      document.getElementById('cmpStreamHead').textContent = state.stepIndex > 0 ? `共享请求流 · 当前页 ${curPage}` : '共享请求流';
 
-      const cmpBadge = document.getElementById('cmpCenterBadge');
-      const cmpPhase = document.getElementById('cmpPhaseLine');
-      const cmpRLru = document.getElementById('cmpReasonLru');
-      const cmpRLfu = document.getElementById('cmpReasonLfu');
+      const c1 = buildCauseHtml(state.lastLru, false);
+      const c2 = buildCauseHtml(state.lastLfu, true);
+      document.getElementById('causeLru').innerHTML = c1;
+      document.getElementById('causeLfu').innerHTML = c2;
+
+      const cmpCLru = document.getElementById('cmpCauseLru');
+      const cmpCLfu = document.getElementById('cmpCauseLfu');
+      const isDiv = state.stepIndex > 0 && state.precomputed[state.stepIndex - 1].isDiv;
+      cmpCLru.className = `cause-line ${isDiv ? 'divergent' : ''}`;
+      cmpCLfu.className = `cause-line lfu ${isDiv ? 'divergent' : ''}`;
+      cmpCLru.innerHTML = c1;
+      cmpCLfu.innerHTML = c2;
+
+      // 关键检验阶段与盲区计数直接集成进左右模块头部
       const sc = getScenario();
-
-      if (state.stepIndex === 0) {
-        cmpBadge.className = 'vs-badge';
-        cmpBadge.textContent = `${sc.id === 'POLLUTION' ? '对决 1' : '对决 2'} · ${sc.name}`;
-        cmpPhase.textContent = '检验阶段：尚未进入 · 误杀 0 · 僵尸 0';
-        cmpRLru.innerHTML = '<strong>LRU：</strong>等待首条请求进入。';
-        cmpRLfu.innerHTML = '<strong>LFU：</strong>等待首条请求进入。';
+      const kp = sc.phases[sc.keyPhaseIndex];
+      const doneKp = state.precomputed.slice(kp.start, Math.min(state.stepIndex, kp.end + 1));
+      const pLruEl = document.getElementById('cmpPhaseLru');
+      const pLfuEl = document.getElementById('cmpPhaseLfu');
+      if (doneKp.length > 0) {
+        const h1 = Math.round(doneKp.filter(x => x.lru.status === 'HIT').length / doneKp.length * 100);
+        const h2 = Math.round(doneKp.filter(x => x.lfu.status === 'HIT').length / doneKp.length * 100);
+        pLruEl.textContent = `回访 ${h1}%`;
+        pLfuEl.textContent = `回访 ${h2}%`;
       } else {
-        const rec = state.precomputed[state.stepIndex - 1];
-        const diff = state.lru.hitRateNum() - state.lfu.hitRateNum();
-        cmpBadge.className = rec.isDiv ? 'vs-badge div' : 'vs-badge';
-        const leadTxt = Math.abs(diff) < 0.05 ? '当前持平' : (diff > 0 ? `LRU 领先 +${diff.toFixed(1)}%` : `LFU 领先 +${(-diff).toFixed(1)}%`);
-        cmpBadge.textContent = rec.isDiv ? `第 ${rec.step} 步分歧 · ${leadTxt}` : `第 ${rec.step} 步 · ${leadTxt}`;
-
-        const kp = sc.phases[sc.keyPhaseIndex];
-        const doneKp = state.precomputed.slice(kp.start, Math.min(state.stepIndex, kp.end + 1));
-        const zombies = state.lfu.zombieCount(state.stepIndex);
-        if (doneKp.length > 0) {
-          const h1 = Math.round(doneKp.filter(x => x.lru.status === 'HIT').length / doneKp.length * 100);
-          const h2 = Math.round(doneKp.filter(x => x.lfu.status === 'HIT').length / doneKp.length * 100);
-          cmpPhase.textContent = `检验阶段 LRU ${h1}% vs LFU ${h2}% · 误杀 ${state.lru.hotMistakes} · 僵尸 ${zombies}`;
-        } else {
-          cmpPhase.textContent = `检验阶段待进入 · 误杀 ${state.lru.hotMistakes} · 僵尸 ${zombies}`;
-        }
-        cmpRLru.innerHTML = `<strong>LRU：</strong>${r1.title}（${r1.sub.replace(/^淘汰原因：/, '')}）`;
-        cmpRLfu.innerHTML = `<strong>LFU：</strong>${r2.title}（${r2.sub.replace(/^淘汰原因：/, '')}）`;
+        pLruEl.textContent = '回访 —';
+        pLfuEl.textContent = '回访 —';
       }
 
-      // 动态更新底部衔接提示
-      const cmpTake = document.getElementById('cmpTakeaway');
-      const cmpToggle = document.getElementById('btnCmpToggleDuel');
-      if (state.scenarioId === 'POLLUTION') {
-        cmpTake.innerHTML = '<strong>优劣结论：</strong>全表扫描下 <strong>LFU 凭频次壁垒完胜</strong>（检验阶段 100% vs 0%）；LRU 因忽略频次误杀热页。';
-        cmpToggle.textContent = '切换至对决 2：历史频次僵死 →';
-      } else {
-        cmpTake.innerHTML = '<strong>优劣结论：</strong>工作集漂移下 <strong>LRU 凭时间衰减完胜</strong>（检验阶段 100% vs 0%）；LFU 因僵尸锁槽致新页饥饿。';
-        cmpToggle.textContent = '返回对决 1：全表扫描冲击 →';
-      }
+      const misEl = document.getElementById('cmpMistakeLru');
+      misEl.style.display = state.lru.hotMistakes > 0 ? 'inline-flex' : 'none';
+      misEl.textContent = `误杀 ${state.lru.hotMistakes}`;
+
+      const zCount = state.lfu.zombieCount(state.stepIndex);
+      const zomEl = document.getElementById('cmpZombieLfu');
+      zomEl.style.display = zCount > 0 ? 'inline-flex' : 'none';
+      zomEl.textContent = `僵尸 ${zCount}`;
+
+      const diff = state.lru.hitRateNum() - state.lfu.hitRateNum();
+      const rd = document.getElementById('chartReadout');
+      if (Math.abs(diff) < 0.05) rd.textContent = '当前持平';
+      else rd.textContent = diff > 0 ? `LRU 领先 +${diff.toFixed(1)}%` : `LFU 领先 +${(-diff).toFixed(1)}%`;
     }
 
     function renderAll() {
-      renderPhases('phaseLru');
-      renderPhases('phaseLfu');
-      renderPhases('phaseCmp');
-
-      renderTrack('trackLru', 'lru');
-      renderTrack('trackLfu', 'lfu');
-      renderTrack('trackCmp', 'both');
-
+      renderPhases('phaseLru'); renderPhases('phaseLfu'); renderPhases('phaseCmp');
+      renderTrack('trackLru', 'lru'); renderTrack('trackLfu', 'lfu'); renderTrack('trackCmp', 'both');
       renderSlots('slotsLru', state.lru, state.lastLru, false);
       renderSlots('slotsLfu', state.lfu, state.lastLfu, true);
       renderSlots('slotsCmpLru', state.lru, state.lastLru, false);
       renderSlots('slotsCmpLfu', state.lfu, state.lastLfu, true);
+      renderEvict('evictLru', state.lru); renderEvict('evictLfu', state.lfu);
+      renderEvict('evictCmpLru', state.lru); renderEvict('evictCmpLfu', state.lfu);
 
-      renderEvict('evictLru', state.lru);
-      renderEvict('evictLfu', state.lfu);
-      renderEvict('evictCmpLru', state.lru);
-      renderEvict('evictCmpLfu', state.lfu);
+      const st = `${state.stepIndex} / ${state.stream.length}`;
+      ['stepLru', 'stepLfu', 'stepCmp'].forEach(id => { document.getElementById(id).textContent = st; });
 
-      const stepTxt = `${state.stepIndex} / ${state.stream.length}`;
-      ['stepLru', 'stepLfu', 'stepCmp'].forEach(id => { document.getElementById(id).textContent = stepTxt; });
-
-      renderTelemetry();
+      renderInlineMetrics();
       renderSvgs();
       syncPlayBtns();
     }
 
     /* ==========================================================================
-       8. 播控与模块切换（严格保证：切入任意板块默认重置至第 1 个场景）
+       7. 播控与分页路由（每次进入任意演示板块严格默认第 1 个场景）
        ========================================================================== */
     function resetSim() {
       state.lru = new LRUEngine(state.cap);
@@ -2538,8 +2281,7 @@
       pause();
       state.lru = new LRUEngine(state.cap);
       state.lfu = new LFUEngine(state.cap);
-      state.lastLru = null;
-      state.lastLfu = null;
+      state.lastLru = null; state.lastLfu = null;
       for (let i = 0; i < t; i++) {
         const p = state.stream[i];
         const role = getRole(p);
@@ -2561,7 +2303,7 @@
     }
 
     function syncPlayBtns() {
-      const txt = state.isPlaying ? '暂停' : (state.stepIndex > 0 && state.stepIndex < state.stream.length ? '继续' : '开始演示');
+      const txt = state.isPlaying ? '暂停' : (state.stepIndex > 0 && state.stepIndex < state.stream.length ? '继续' : '开始');
       ['btnLruPlay', 'btnLfuPlay', 'btnCmpPlay'].forEach(id => { document.getElementById(id).textContent = txt; });
     }
 
@@ -2586,7 +2328,7 @@
 
     function setSpeed(f) {
       state.speedFactor = parseFloat(f) || 1;
-      state.speed = Math.round(1250 / state.speedFactor);
+      state.speed = Math.round(1200 / state.speedFactor);
       document.querySelectorAll('.speed-btn').forEach(b => b.classList.toggle('active', parseFloat(b.getAttribute('data-speed')) === state.speedFactor));
       if (state.isPlaying) { clearInterval(state.timerId); state.timerId = setInterval(stepNext, state.speed); }
     }
@@ -2594,65 +2336,66 @@
     function applyScenario(scId) {
       state.scenarioId = scId;
       state.stream = [...SCENARIOS[scId].stream];
-      document.querySelectorAll('.sc-btn').forEach(btn => {
-        const modMatch = btn.getAttribute('data-mod') === state.module;
-        const scMatch = btn.getAttribute('data-sc') === scId;
-        btn.classList.toggle('active', modMatch && scMatch);
-        const lfuTone = (state.module === 'lfu') || (state.module === 'compare' && scId === 'POLLUTION');
-        btn.classList.toggle('lfu-tone', modMatch && scMatch && lfuTone);
+      document.querySelectorAll('.sc-pill').forEach(btn => {
+        const on = btn.getAttribute('data-mod') === state.module && btn.getAttribute('data-sc') === scId;
+        btn.classList.toggle('active', on);
+        const lfuTone = state.module === 'lfu' || (state.module === 'compare' && scId === 'POLLUTION');
+        btn.classList.toggle('lfu-tone', on && lfuTone);
       });
       pause();
       resetSim();
     }
 
-    function switchModule(mod, showModal) {
+    function setRoute(mod, sub) {
+      const cfg = MODULE_CFG[mod];
       state.module = mod;
+      state.subtab = sub || cfg.subtabs[0].id;
       pause();
 
-      // 更新顶部三板块激活态
-      document.querySelectorAll('.module-pill').forEach(p => {
+      // 更新一级主板块高亮
+      document.querySelectorAll('.nav-pill').forEach(p => {
         const on = p.getAttribute('data-mod') === mod;
         p.classList.toggle('active', on);
         p.setAttribute('aria-selected', on ? 'true' : 'false');
       });
 
-      // 原理速览按钮仅在 LRU / LFU 板块展示
-      document.getElementById('btnOpenIntro').classList.toggle('hidden', mod === 'compare');
+      // 更新二级分页胶囊标签与高亮
+      const b1 = document.getElementById('subBtn1');
+      const b2 = document.getElementById('subBtn2');
+      b1.textContent = cfg.subtabs[0].label;
+      b2.textContent = cfg.subtabs[1].label;
+      b1.classList.toggle('active', state.subtab === cfg.subtabs[0].id);
+      b2.classList.toggle('active', state.subtab === cfg.subtabs[1].id);
 
-      // 切换面板
-      document.getElementById('panelLru').classList.toggle('active', mod === 'lru');
-      document.getElementById('panelLfu').classList.toggle('active', mod === 'lfu');
-      document.getElementById('panelCompare').classList.toggle('active', mod === 'compare');
+      // 显隐面板
+      document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+      const activeSub = cfg.subtabs.find(s => s.id === state.subtab) || cfg.subtabs[0];
+      document.getElementById(activeSub.panel).classList.add('active');
 
-      // 铁律：每次进入任意板块，均严格默认选中其第 1 个演示场景
-      applyScenario(MODULE_DEFAULT_SCENARIO[mod]);
-
-      // 点击对应算法板块时弹出速览弹窗一笔带过
-      if (showModal && (mod === 'lru' || mod === 'lfu')) {
-        openIntroModal(mod);
-      }
+      // 铁律：进入任意模块均严格默认选中其第 1 个演示场景
+      applyScenario(cfg.defaultSc);
     }
 
     function bindEvents() {
-      // 顶部三大板块点击（点击 LRU / LFU 时弹出速览弹窗）
-      document.getElementById('tabLru').addEventListener('click', () => switchModule('lru', true));
-      document.getElementById('tabLfu').addEventListener('click', () => switchModule('lfu', true));
-      document.getElementById('tabCompare').addEventListener('click', () => switchModule('compare', false));
+      document.getElementById('modLru').addEventListener('click', () => setRoute('lru', 'intro'));
+      document.getElementById('modLfu').addEventListener('click', () => setRoute('lfu', 'intro'));
+      document.getElementById('modCompare').addEventListener('click', () => setRoute('compare', 'demo'));
 
-      document.getElementById('btnOpenIntro').addEventListener('click', () => openIntroModal(state.module));
-      document.getElementById('btnDlgCloseX').addEventListener('click', () => introDialog.close());
-      document.getElementById('btnDlgStart').addEventListener('click', () => introDialog.close());
+      document.getElementById('subBtn1').addEventListener('click', () => setRoute(state.module, MODULE_CFG[state.module].subtabs[0].id));
+      document.getElementById('subBtn2').addEventListener('click', () => setRoute(state.module, MODULE_CFG[state.module].subtabs[1].id));
+
+      document.getElementById('btnEnterLruSim').addEventListener('click', () => setRoute('lru', 'sim'));
+      document.getElementById('btnEnterLfuSim').addEventListener('click', () => setRoute('lfu', 'sim'));
+      document.getElementById('btnBackCmpDemo').addEventListener('click', () => setRoute('compare', 'demo'));
 
       document.getElementById('btnThemeToggle').addEventListener('click', () => {
         applyTheme(resolvedTheme() === 'dark' ? 'light' : 'dark');
       });
 
-      // 各模块场景按钮
-      document.querySelectorAll('.sc-btn').forEach(btn => {
+      document.querySelectorAll('.sc-pill').forEach(btn => {
         btn.addEventListener('click', () => applyScenario(btn.getAttribute('data-sc')));
       });
 
-      // 播放控制
       ['btnLruPlay', 'btnLfuPlay', 'btnCmpPlay'].forEach(id => document.getElementById(id).addEventListener('click', togglePlay));
       ['btnLruNext', 'btnLfuNext', 'btnCmpNext'].forEach(id => document.getElementById(id).addEventListener('click', () => { pause(); stepNext(); }));
       ['btnLruPrev', 'btnLfuPrev', 'btnCmpPrev'].forEach(id => document.getElementById(id).addEventListener('click', () => { pause(); stepPrev(); }));
@@ -2661,16 +2404,9 @@
 
       document.querySelectorAll('.speed-btn').forEach(b => b.addEventListener('click', () => setSpeed(b.getAttribute('data-speed'))));
 
-      // 底部演讲顺序推进按钮
-      document.getElementById('btnLruNextModule').addEventListener('click', () => switchModule('lfu', true));
-      document.getElementById('btnLfuNextModule').addEventListener('click', () => switchModule('compare', false));
-      document.getElementById('btnCmpToggleDuel').addEventListener('click', () => {
-        applyScenario(state.scenarioId === 'POLLUTION' ? 'SCLEROSIS' : 'POLLUTION');
-      });
-
-      // 快捷键
       document.addEventListener('keydown', (e) => {
-        if (introDialog && introDialog.open) return;
+        const inDemo = state.subtab === 'sim' || state.subtab === 'demo';
+        if (!inDemo) return;
         if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
         else if (e.key === 'ArrowRight') { e.preventDefault(); pause(); stepNext(); }
         else if (e.key === 'ArrowLeft') { e.preventDefault(); pause(); stepPrev(); }
@@ -2681,8 +2417,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       syncThemeBtn();
       bindEvents();
-      // 默认首屏：1. LRU 演示 · 场景 1（常规局部性）
-      switchModule('lru', false);
+      setRoute('lru', 'intro');
     });
   </script>
 </body>
