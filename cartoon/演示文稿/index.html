@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="数据库缓冲池页面置换机制：LRU 与 LFU 精炼原理介绍、交互动画演示与同屏对比。">
-  <title>缓冲池页面置换：LRU 与 LFU 交互演示</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231A73E8'/%3E%3Crect x='14' y='20' width='36' height='9' rx='4.5' fill='white' opacity='0.96'/%3E%3Crect x='14' y='35' width='24' height='9' rx='4.5' fill='%23A8C7FA'/%3E%3C/svg%3E">
+  <meta name="description" content="数据库缓冲池页面置换机制：LRU 与 LFU 原理精讲、交互动画演示与同屏对比。">
+  <title>缓冲池页面置换 · LRU 与 LFU</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231B64F2'/%3E%3Crect x='14' y='20' width='36' height='9' rx='4.5' fill='white' opacity='0.96'/%3E%3Crect x='14' y='35' width='24' height='9' rx='4.5' fill='%2393C5FD'/%3E%3C/svg%3E">
   <script>
     (function () {
       try {
@@ -24,72 +24,97 @@
   </script>
   <style>
     /* ==========================================================================
-       tech-orator · Gemini 风格令牌 (Warm Off-White + Soft Sky-Blue Glow)
-       - 浅色：#FAF9F6 暖白画布 + #F0F4F9 柔和外壳 + #FFFFFF 纯净面板 + #1A73E8 天蓝主色
-       - 深色：#131314 深炭画布 + #1E1F20 / #282A2C 表面 + #8AB4F8 柔蓝主色
-       - 仅悬浮导航与分段胶囊使用局部高斯模糊；严禁液态玻璃与光标粒子
+       Optical Liquid Glass + Anti-AI-Slop Editorial
+       1. 真实液态玻璃：景深光带背板 + 高饱和毛玻璃折射 + 135° 菲涅尔镜面双边 + 曲面高光
+       2. 去 AI 味纪律：去掉外层套娃壳、去掉 3 列彩条卡片、去掉满屏药丸堆砌与装饰编号
+       3. 无光标粒子、无廉价扫光动画、无 transition: all
        ========================================================================== */
 
     :root {
       color-scheme: light dark;
 
-      --bg-page: #FAF9F6;
-      --bg-shell: #F0F4F9;
-      --bg-grid-line: rgba(26, 115, 232, 0.04);
+      /* 浅色光学景深画布（清透冰蓝天光，确保前景液态玻璃折射通透有层次） */
+      --bg-page: #E6EDF6;
+      --bg-grid: rgba(20, 42, 82, 0.045);
+      --bg-watermark: rgba(20, 42, 82, 0.036);
 
-      --surface-blur: rgba(255, 255, 255, 0.80);
-      --surface-card: #FFFFFF;
-      --surface-elevated: #FFFFFF;
-      --surface-recessed: #EEF3FA;
-      --border-subtle: #E3E5E8;
-      --border-strong: #C9CFD8;
+      --orb-blue: rgba(59, 130, 246, 0.28);
+      --orb-mint: rgba(16, 185, 129, 0.22);
+      --orb-warm: rgba(251, 191, 36, 0.16);
+      --orb-indigo: rgba(99, 102, 241, 0.18);
 
-      --text-main: #1F1F1F;
-      --text-sub: #444746;
-      --text-muted: #6E7275;
+      /* 液态玻璃三层材质令牌 */
+      --lg-capsule-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.52) 100%);
+      --lg-panel-bg: linear-gradient(150deg, rgba(255, 255, 255, 0.72) 0%, rgba(248, 251, 255, 0.48) 58%, rgba(255, 255, 255, 0.62) 100%);
+      --lg-tile-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.84) 0%, rgba(244, 248, 255, 0.56) 100%);
+      --lg-recessed-bg: rgba(206, 219, 238, 0.38);
+      --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 43%);
+
+      /* 135° 菲涅尔折射镜面边 */
+      --lg-border-outer: rgba(255, 255, 255, 0.72);
+      --lg-border-hair: rgba(20, 32, 54, 0.09);
+      --lg-rim-top: rgba(255, 255, 255, 0.96);
+      --lg-rim-left: rgba(255, 255, 255, 0.66);
+      --lg-rim-bottom: rgba(20, 42, 82, 0.09);
+      --lg-inner-glow: rgba(255, 255, 255, 0.28);
+
+      --shadow-capsule:
+        inset 0 1.5px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 0 var(--lg-rim-bottom),
+        0 18px 42px -18px rgba(15, 32, 66, 0.20),
+        0 2px 6px -1px rgba(15, 32, 66, 0.06);
+
+      --shadow-panel:
+        inset 0 1.5px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 1px var(--lg-rim-bottom),
+        inset 0 0 28px var(--lg-inner-glow),
+        0 22px 54px -26px rgba(15, 32, 66, 0.22),
+        0 2px 8px -2px rgba(15, 32, 66, 0.06);
+
+      --shadow-tile:
+        inset 0 1.5px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 0 var(--lg-rim-bottom),
+        0 10px 24px -14px rgba(15, 32, 66, 0.18),
+        0 1px 3px rgba(15, 32, 66, 0.05);
+
+      --recess-inner-shadow:
+        inset 0 2px 6px rgba(15, 32, 66, 0.09),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.72);
+
+      /* 克制高对比墨色与语义色 */
+      --text-main: #131820;
+      --text-sub: #424C5E;
+      --text-muted: #68748A;
       --text-on-accent: #FFFFFF;
 
-      --accent-main: #1A73E8;
-      --accent-deep: #0B57D0;
-      --accent-soft: #EDF4FF;
-      --accent-border: rgba(26, 115, 232, 0.28);
-      --accent-glow: rgba(168, 199, 250, 0.34);
+      --accent-main: #1B64F2;
+      --accent-soft: rgba(27, 100, 242, 0.12);
+      --accent-border: rgba(27, 100, 242, 0.34);
 
-      --lfu-main: #137333;
-      --lfu-deep: #0D652D;
-      --lfu-soft: #E6F4EA;
-      --lfu-border: rgba(19, 115, 51, 0.28);
-      --lfu-glow: rgba(19, 115, 51, 0.16);
+      --lfu-main: #0E7A53;
+      --lfu-soft: rgba(14, 122, 83, 0.12);
+      --lfu-border: rgba(14, 122, 83, 0.34);
 
-      --warn-main: #B06000;
-      --warn-soft: #FEF7E0;
-      --warn-border: rgba(176, 96, 0, 0.28);
+      --warn-main: #B45309;
+      --warn-soft: rgba(217, 119, 6, 0.14);
+      --warn-border: rgba(217, 119, 6, 0.36);
 
-      --danger-main: #C5221F;
-      --danger-soft: #FCE8E6;
-      --danger-border: rgba(197, 34, 31, 0.28);
+      --danger-main: #C81E3A;
+      --danger-soft: rgba(200, 30, 58, 0.12);
+      --danger-border: rgba(200, 30, 58, 0.34);
 
-      --zombie-main: #7627BB;
-      --zombie-soft: #F3E8FD;
-      --zombie-border: rgba(118, 39, 187, 0.28);
+      --zombie-main: #6D28D9;
+      --zombie-soft: rgba(109, 40, 217, 0.12);
+      --zombie-border: rgba(109, 40, 217, 0.34);
 
-      --shadow-card:
-        0 8px 26px -14px rgba(15, 23, 42, 0.10),
-        0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-float:
-        0 14px 36px -12px rgba(26, 115, 232, 0.18),
-        0 2px 8px rgba(15, 23, 42, 0.06);
-      --shadow-slot:
-        0 4px 14px -8px rgba(15, 23, 42, 0.12),
-        0 1px 2px rgba(15, 23, 42, 0.04);
-      --recess-inner-shadow:
-        inset 1.5px 2px 6px rgba(15, 23, 42, 0.08),
-        inset -1px -1px 2px rgba(255, 255, 255, 0.85);
+      --svg-card: rgba(255, 255, 255, 0.82);
 
-      --radius-sm: 10px;
-      --radius-md: 16px;
-      --radius-lg: 22px;
-      --radius-xl: 28px;
+      --radius-sm: 11px;
+      --radius-md: 17px;
+      --radius-lg: 24px;
       --radius-pill: 9999px;
 
       --font-main: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -97,7 +122,7 @@
       --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
       --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-      --scrollbar-thumb: rgba(110, 114, 117, 0.32);
+      --scrollbar-thumb: rgba(74, 92, 122, 0.28);
       --scrollbar-track: transparent;
     }
 
@@ -106,118 +131,158 @@
 
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
-        --bg-page: #131314;
-        --bg-shell: #1E1F20;
-        --bg-grid-line: rgba(168, 199, 250, 0.04);
+        --bg-page: #070B12;
+        --bg-grid: rgba(148, 179, 226, 0.055);
+        --bg-watermark: rgba(203, 213, 225, 0.032);
 
-        --surface-blur: rgba(30, 31, 32, 0.82);
-        --surface-card: #1E1F20;
-        --surface-elevated: #282A2C;
-        --surface-recessed: #131314;
-        --border-subtle: rgba(227, 227, 227, 0.12);
-        --border-strong: rgba(227, 227, 227, 0.22);
+        --orb-blue: rgba(37, 99, 235, 0.36);
+        --orb-mint: rgba(16, 185, 129, 0.24);
+        --orb-warm: rgba(217, 119, 6, 0.14);
+        --orb-indigo: rgba(99, 102, 241, 0.22);
 
-        --text-main: #E3E3E3;
-        --text-sub: #C4C7C5;
-        --text-muted: #9AA0A6;
-        --text-on-accent: #062E6F;
+        --lg-capsule-bg: linear-gradient(145deg, rgba(32, 42, 62, 0.70) 0%, rgba(18, 25, 38, 0.54) 100%);
+        --lg-panel-bg: linear-gradient(150deg, rgba(28, 37, 54, 0.62) 0%, rgba(16, 22, 34, 0.46) 58%, rgba(24, 32, 48, 0.56) 100%);
+        --lg-tile-bg: linear-gradient(155deg, rgba(36, 48, 70, 0.68) 0%, rgba(20, 28, 42, 0.52) 100%);
+        --lg-recessed-bg: rgba(5, 9, 16, 0.56);
+        --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 41%);
 
-        --accent-main: #8AB4F8;
-        --accent-deep: #A8C7FA;
-        --accent-soft: rgba(138, 180, 248, 0.14);
-        --accent-border: rgba(138, 180, 248, 0.34);
-        --accent-glow: rgba(138, 180, 248, 0.16);
+        --lg-border-outer: rgba(255, 255, 255, 0.16);
+        --lg-border-hair: rgba(255, 255, 255, 0.09);
+        --lg-rim-top: rgba(255, 255, 255, 0.34);
+        --lg-rim-left: rgba(255, 255, 255, 0.18);
+        --lg-rim-bottom: rgba(0, 0, 0, 0.55);
+        --lg-inner-glow: rgba(147, 197, 253, 0.06);
 
-        --lfu-main: #81C995;
-        --lfu-deep: #A8DAB5;
-        --lfu-soft: rgba(129, 201, 149, 0.14);
-        --lfu-border: rgba(129, 201, 149, 0.34);
-        --lfu-glow: rgba(129, 201, 149, 0.18);
+        --shadow-capsule:
+          inset 0 1px 0 var(--lg-rim-top),
+          inset 1px 0 0 var(--lg-rim-left),
+          inset 0 -1px 0 var(--lg-rim-bottom),
+          0 22px 50px -16px rgba(0, 0, 0, 0.78),
+          0 2px 8px rgba(0, 0, 0, 0.45);
 
-        --warn-main: #FDD663;
-        --warn-soft: rgba(253, 214, 99, 0.14);
-        --warn-border: rgba(253, 214, 99, 0.34);
+        --shadow-panel:
+          inset 0 1px 0 var(--lg-rim-top),
+          inset 1px 0 0 var(--lg-rim-left),
+          inset 0 -1px 1px var(--lg-rim-bottom),
+          inset 0 0 28px var(--lg-inner-glow),
+          0 26px 64px -22px rgba(0, 0, 0, 0.82),
+          0 2px 10px rgba(0, 0, 0, 0.48);
 
-        --danger-main: #F28B82;
-        --danger-soft: rgba(242, 139, 130, 0.14);
-        --danger-border: rgba(242, 139, 130, 0.34);
+        --shadow-tile:
+          inset 0 1px 0 var(--lg-rim-top),
+          inset 1px 0 0 var(--lg-rim-left),
+          inset 0 -1px 0 var(--lg-rim-bottom),
+          0 12px 28px -12px rgba(0, 0, 0, 0.70);
 
-        --zombie-main: #C58AF9;
-        --zombie-soft: rgba(197, 138, 249, 0.14);
-        --zombie-border: rgba(197, 138, 249, 0.34);
-
-        --shadow-card:
-          0 12px 30px -14px rgba(0, 0, 0, 0.55),
-          0 1px 3px rgba(0, 0, 0, 0.32);
-        --shadow-float:
-          0 16px 40px -12px rgba(0, 0, 0, 0.65),
-          0 0 0 1px rgba(138, 180, 248, 0.22);
-        --shadow-slot:
-          0 8px 20px -10px rgba(0, 0, 0, 0.52),
-          0 1px 2px rgba(0, 0, 0, 0.32);
         --recess-inner-shadow:
-          inset 2px 3px 8px rgba(0, 0, 0, 0.60),
-          inset -1px -1px 2px rgba(255, 255, 255, 0.05);
+          inset 0 2px 8px rgba(0, 0, 0, 0.62),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.07);
 
-        --scrollbar-thumb: rgba(154, 160, 166, 0.30);
+        --text-main: #F1F5FA;
+        --text-sub: #B6C2D4;
+        --text-muted: #8291A8;
+        --text-on-accent: #FFFFFF;
+
+        --accent-main: #6AA9FF;
+        --accent-soft: rgba(106, 169, 255, 0.16);
+        --accent-border: rgba(106, 169, 255, 0.40);
+
+        --lfu-main: #4ADEA8;
+        --lfu-soft: rgba(74, 222, 168, 0.16);
+        --lfu-border: rgba(74, 222, 168, 0.40);
+
+        --warn-main: #FBBF24;
+        --warn-soft: rgba(251, 191, 36, 0.16);
+        --warn-border: rgba(251, 191, 36, 0.40);
+
+        --danger-main: #FB7185;
+        --danger-soft: rgba(251, 113, 133, 0.17);
+        --danger-border: rgba(251, 113, 133, 0.40);
+
+        --zombie-main: #C084FC;
+        --zombie-soft: rgba(192, 132, 252, 0.17);
+        --zombie-border: rgba(192, 132, 252, 0.40);
+
+        --svg-card: rgba(22, 30, 45, 0.78);
+        --scrollbar-thumb: rgba(148, 163, 184, 0.28);
       }
     }
 
     [data-theme="dark"] {
-      --bg-page: #131314;
-      --bg-shell: #1E1F20;
-      --bg-grid-line: rgba(168, 199, 250, 0.04);
+      --bg-page: #070B12;
+      --bg-grid: rgba(148, 179, 226, 0.055);
+      --bg-watermark: rgba(203, 213, 225, 0.032);
 
-      --surface-blur: rgba(30, 31, 32, 0.82);
-      --surface-card: #1E1F20;
-      --surface-elevated: #282A2C;
-      --surface-recessed: #131314;
-      --border-subtle: rgba(227, 227, 227, 0.12);
-      --border-strong: rgba(227, 227, 227, 0.22);
+      --orb-blue: rgba(37, 99, 235, 0.36);
+      --orb-mint: rgba(16, 185, 129, 0.24);
+      --orb-warm: rgba(217, 119, 6, 0.14);
+      --orb-indigo: rgba(99, 102, 241, 0.22);
 
-      --text-main: #E3E3E3;
-      --text-sub: #C4C7C5;
-      --text-muted: #9AA0A6;
-      --text-on-accent: #062E6F;
+      --lg-capsule-bg: linear-gradient(145deg, rgba(32, 42, 62, 0.70) 0%, rgba(18, 25, 38, 0.54) 100%);
+      --lg-panel-bg: linear-gradient(150deg, rgba(28, 37, 54, 0.62) 0%, rgba(16, 22, 34, 0.46) 58%, rgba(24, 32, 48, 0.56) 100%);
+      --lg-tile-bg: linear-gradient(155deg, rgba(36, 48, 70, 0.68) 0%, rgba(20, 28, 42, 0.52) 100%);
+      --lg-recessed-bg: rgba(5, 9, 16, 0.56);
+      --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 41%);
 
-      --accent-main: #8AB4F8;
-      --accent-deep: #A8C7FA;
-      --accent-soft: rgba(138, 180, 248, 0.14);
-      --accent-border: rgba(138, 180, 248, 0.34);
-      --accent-glow: rgba(138, 180, 248, 0.16);
+      --lg-border-outer: rgba(255, 255, 255, 0.16);
+      --lg-border-hair: rgba(255, 255, 255, 0.09);
+      --lg-rim-top: rgba(255, 255, 255, 0.34);
+      --lg-rim-left: rgba(255, 255, 255, 0.18);
+      --lg-rim-bottom: rgba(0, 0, 0, 0.55);
+      --lg-inner-glow: rgba(147, 197, 253, 0.06);
 
-      --lfu-main: #81C995;
-      --lfu-deep: #A8DAB5;
-      --lfu-soft: rgba(129, 201, 149, 0.14);
-      --lfu-border: rgba(129, 201, 149, 0.34);
-      --lfu-glow: rgba(129, 201, 149, 0.18);
+      --shadow-capsule:
+        inset 0 1px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 0 var(--lg-rim-bottom),
+        0 22px 50px -16px rgba(0, 0, 0, 0.78),
+        0 2px 8px rgba(0, 0, 0, 0.45);
 
-      --warn-main: #FDD663;
-      --warn-soft: rgba(253, 214, 99, 0.14);
-      --warn-border: rgba(253, 214, 99, 0.34);
+      --shadow-panel:
+        inset 0 1px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 1px var(--lg-rim-bottom),
+        inset 0 0 28px var(--lg-inner-glow),
+        0 26px 64px -22px rgba(0, 0, 0, 0.82),
+        0 2px 10px rgba(0, 0, 0, 0.48);
 
-      --danger-main: #F28B82;
-      --danger-soft: rgba(242, 139, 130, 0.14);
-      --danger-border: rgba(242, 139, 130, 0.34);
+      --shadow-tile:
+        inset 0 1px 0 var(--lg-rim-top),
+        inset 1px 0 0 var(--lg-rim-left),
+        inset 0 -1px 0 var(--lg-rim-bottom),
+        0 12px 28px -12px rgba(0, 0, 0, 0.70);
 
-      --zombie-main: #C58AF9;
-      --zombie-soft: rgba(197, 138, 249, 0.14);
-      --zombie-border: rgba(197, 138, 249, 0.34);
-
-      --shadow-card:
-        0 12px 30px -14px rgba(0, 0, 0, 0.55),
-        0 1px 3px rgba(0, 0, 0, 0.32);
-      --shadow-float:
-        0 16px 40px -12px rgba(0, 0, 0, 0.65),
-        0 0 0 1px rgba(138, 180, 248, 0.22);
-      --shadow-slot:
-        0 8px 20px -10px rgba(0, 0, 0, 0.52),
-        0 1px 2px rgba(0, 0, 0, 0.32);
       --recess-inner-shadow:
-        inset 2px 3px 8px rgba(0, 0, 0, 0.60),
-        inset -1px -1px 2px rgba(255, 255, 255, 0.05);
+        inset 0 2px 8px rgba(0, 0, 0, 0.62),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.07);
 
-      --scrollbar-thumb: rgba(154, 160, 166, 0.30);
+      --text-main: #F1F5FA;
+      --text-sub: #B6C2D4;
+      --text-muted: #8291A8;
+      --text-on-accent: #FFFFFF;
+
+      --accent-main: #6AA9FF;
+      --accent-soft: rgba(106, 169, 255, 0.16);
+      --accent-border: rgba(106, 169, 255, 0.40);
+
+      --lfu-main: #4ADEA8;
+      --lfu-soft: rgba(74, 222, 168, 0.16);
+      --lfu-border: rgba(74, 222, 168, 0.40);
+
+      --warn-main: #FBBF24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --warn-border: rgba(251, 191, 36, 0.40);
+
+      --danger-main: #FB7185;
+      --danger-soft: rgba(251, 113, 133, 0.17);
+      --danger-border: rgba(251, 113, 133, 0.40);
+
+      --zombie-main: #C084FC;
+      --zombie-soft: rgba(192, 132, 252, 0.17);
+      --zombie-border: rgba(192, 132, 252, 0.40);
+
+      --svg-card: rgba(22, 30, 45, 0.78);
+      --scrollbar-thumb: rgba(148, 163, 184, 0.28);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -244,139 +309,167 @@
       overflow-x: clip;
       position: relative;
       -webkit-font-smoothing: antialiased;
-      transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out);
+      transition: background-color 0.28s var(--ease-out), color 0.28s var(--ease-out);
     }
 
-    /* Gemini 柔和天蓝顶光背板 + 极淡栅格 */
-    .gemini-backdrop {
+    /* ==========================================================================
+       景深光学画布（静止柔和的多层色带与极淡大字标，供液态玻璃真实折射）
+       ========================================================================== */
+    .optical-canvas {
       position: fixed;
       inset: 0;
       pointer-events: none;
       z-index: 0;
+      overflow: hidden;
       background-image:
-        radial-gradient(ellipse 62% 44% at 50% -10%, var(--accent-glow), transparent 72%),
-        radial-gradient(ellipse 38% 30% at 86% 4%, var(--lfu-glow), transparent 70%),
-        linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 52px 52px, 52px 52px;
+        radial-gradient(ellipse 46% 42% at 14% 12%, var(--orb-blue), transparent 70%),
+        radial-gradient(ellipse 44% 40% at 86% 16%, var(--orb-mint), transparent 72%),
+        radial-gradient(ellipse 42% 36% at 72% 84%, var(--orb-indigo), transparent 72%),
+        radial-gradient(ellipse 36% 32% at 24% 88%, var(--orb-warm), transparent 74%),
+        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 60px 60px, 60px 60px;
+    }
+
+    .optical-mark {
+      position: absolute;
+      right: -2vw;
+      bottom: -3vw;
+      font-family: var(--font-mono);
+      font-size: 13vw;
+      font-weight: 800;
+      letter-spacing: -0.05em;
+      line-height: 0.86;
+      color: var(--bg-watermark);
+      user-select: none;
+      white-space: nowrap;
     }
 
     /* ==========================================================================
-       居中主框架 + 悬浮高斯模糊 Gemini 胶囊顶栏
+       主视口与悬浮液态玻璃顶栏（无装饰编号，极净结构）
        ========================================================================== */
     .app-wrap {
       position: relative;
       z-index: 10;
-      max-width: 1180px;
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 16px 24px 48px 24px;
+      padding: 18px 24px 52px 24px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 18px;
     }
 
     @media (max-width: 680px) { .app-wrap { padding: 12px 12px 36px 12px; gap: 12px; } }
 
+    .lg-capsule {
+      background: var(--lg-capsule-bg);
+      border: 1px solid var(--lg-border-outer);
+      box-shadow: var(--shadow-capsule);
+      backdrop-filter: blur(30px) saturate(200%);
+      -webkit-backdrop-filter: blur(30px) saturate(200%);
+      position: relative;
+    }
+
+    .lg-capsule::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--lg-sheen);
+      pointer-events: none;
+    }
+
+    .lg-panel {
+      background: var(--lg-panel-bg);
+      border: 1px solid var(--lg-border-outer);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-panel);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .lg-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--lg-sheen);
+      pointer-events: none;
+    }
+
     .top-bar {
       position: sticky;
-      top: 12px;
+      top: 14px;
       z-index: 90;
-      background: var(--surface-blur);
-      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-pill);
-      padding: 7px 10px 7px 18px;
+      padding: 7px 10px 7px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      box-shadow: var(--shadow-float);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
+      gap: 14px;
     }
 
     @media (max-width: 820px) {
       .top-bar { border-radius: var(--radius-lg); flex-wrap: wrap; justify-content: center; padding: 10px 12px; }
     }
 
-    .brand-slot {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      white-space: nowrap;
-    }
-
-    .brand-spark {
-      width: 24px;
-      height: 24px;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--accent-main);
-    }
-
-    .brand-text {
+    .brand-title {
       font-size: 14.5px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
       color: var(--text-main);
+      white-space: nowrap;
+      position: relative;
+      z-index: 1;
     }
 
-    /* 三主板块导航：1. LRU -> 2. LFU -> 3. 算法对比 */
-    .nav-pill-well {
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+    .nav-seg {
+      background: var(--lg-recessed-bg);
+      border: 1px solid var(--lg-border-hair);
       border-radius: var(--radius-pill);
-      padding: 4px;
+      padding: 3px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       box-shadow: var(--recess-inner-shadow);
+      position: relative;
+      z-index: 1;
     }
 
-    .nav-pill {
+    .nav-btn {
       background: transparent;
       border: 1px solid transparent;
       color: var(--text-sub);
-      padding: 6px 16px;
+      padding: 6px 18px;
       border-radius: var(--radius-pill);
       font-size: 13.5px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
       white-space: nowrap;
-      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      transition: background-color 0.2s var(--ease-out), color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
 
-    .nav-pill:hover { color: var(--text-main); }
-    .nav-pill .idx { font-family: var(--font-mono); font-size: 11px; opacity: 0.65; }
+    .nav-btn:hover { color: var(--text-main); }
 
-    .nav-pill.active {
-      background: var(--surface-elevated);
-      color: var(--accent-main);
-      border-color: var(--border-subtle);
-      box-shadow: var(--shadow-slot);
+    .nav-btn.active {
+      background: var(--lg-tile-bg);
+      color: var(--text-main);
+      border-color: var(--lg-border-outer);
+      box-shadow: var(--shadow-tile);
       font-weight: 700;
     }
-    .nav-pill.active[data-mod="lfu"] { color: var(--lfu-main); }
-    .nav-pill.active[data-mod="compare"] { color: var(--text-main); }
+    .nav-btn.active[data-mod="lru"] { color: var(--accent-main); }
+    .nav-btn.active[data-mod="lfu"] { color: var(--lfu-main); }
 
-    .bar-right { display: flex; align-items: center; gap: 8px; }
-
-    /* 二级分页胶囊（算法介绍 / 动画演示；同屏对比 / 核心对照） */
-    .subtab-well {
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-pill);
-      padding: 3px;
-      display: inline-flex;
-      gap: 2px;
-      box-shadow: var(--recess-inner-shadow);
+    .bar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      z-index: 1;
     }
 
     .subtab-btn {
@@ -390,20 +483,20 @@
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
     }
     .subtab-btn:hover { color: var(--text-main); }
     .subtab-btn.active {
-      background: var(--surface-elevated);
+      background: var(--lg-tile-bg);
       color: var(--text-main);
-      border-color: var(--border-subtle);
-      box-shadow: var(--shadow-slot);
+      border-color: var(--lg-border-outer);
+      box-shadow: var(--shadow-tile);
       font-weight: 700;
     }
 
-    .theme-pill {
-      background: var(--surface-elevated);
-      border: 1px solid var(--border-subtle);
+    .theme-btn {
+      background: var(--lg-tile-bg);
+      border: 1px solid var(--lg-border-outer);
       color: var(--text-sub);
       padding: 6px 12px;
       border-radius: var(--radius-pill);
@@ -415,125 +508,116 @@
       align-items: center;
       gap: 5px;
       white-space: nowrap;
-      transition: transform 0.2s var(--ease-spring), border-color 0.16s ease, color 0.16s ease;
+      box-shadow: var(--shadow-tile);
+      transition: transform 0.22s var(--ease-spring), color 0.18s ease;
     }
-    .theme-pill:hover { color: var(--text-main); border-color: var(--accent-main); transform: translateY(-1px); }
-    .theme-pill:active { transform: translateY(1px) scale(0.98); }
+    .theme-btn:hover { color: var(--text-main); transform: translateY(-1px); }
+    .theme-btn:active { transform: translateY(1px) scale(0.97); }
 
     /* ==========================================================================
-       Gemini 柔和外壳 (Chat-Shell Style #F0F4F9) 与纯净哑光面板
+       视图容器
        ========================================================================== */
-    .view-panel { display: none; flex-direction: column; gap: 14px; animation: fadeRise 0.24s var(--ease-out); }
+    .view-panel { display: none; flex-direction: column; gap: 16px; animation: glassAppear 0.26s var(--ease-out); }
     .view-panel.active { display: flex; }
 
-    @keyframes fadeRise {
-      from { opacity: 0; transform: translateY(6px); }
+    @keyframes glassAppear {
+      from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .gemini-shell {
-      background: var(--bg-shell);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-xl);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    @media (max-width: 680px) { .gemini-shell { padding: 12px; border-radius: var(--radius-lg); } }
-
-    .surface-card {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-card);
-      overflow: hidden;
-    }
-
     /* ==========================================================================
-       一语中的算法介绍页（简洁、精炼、一屏看完）
+       去 AI 味非对称编辑介绍页（无 3 列彩条卡片、无套娃壳）
        ========================================================================== */
-    .intro-card {
-      padding: 28px 32px;
+    .editorial-sheet {
+      padding: 34px 38px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 40px;
+      align-items: start;
+      position: relative;
+      z-index: 1;
+    }
+
+    @media (max-width: 820px) { .editorial-sheet { grid-template-columns: 1fr; padding: 24px 20px; gap: 24px; } }
+
+    .ed-lead {
       display: flex;
       flex-direction: column;
-      gap: 20px;
-    }
-
-    @media (max-width: 680px) { .intro-card { padding: 20px 18px; } }
-
-    .intro-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
       gap: 16px;
-      flex-wrap: wrap;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border-subtle);
     }
 
-    .intro-title {
-      font-size: 24px;
+    .ed-title {
+      font-size: 30px;
       font-weight: 800;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.03em;
+      line-height: 1.18;
       color: var(--text-main);
     }
 
-    .intro-oneliner {
-      font-size: 16px;
+    .ed-claim {
+      font-size: 17px;
       font-weight: 600;
       color: var(--accent-main);
-      margin-top: 6px;
+      line-height: 1.5;
     }
-    .intro-oneliner.lfu { color: var(--lfu-main); }
+    .ed-claim.lfu { color: var(--lfu-main); }
 
-    .intro-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-    @media (max-width: 820px) { .intro-grid { grid-template-columns: 1fr; } }
-
-    .fact-tile {
-      background: var(--bg-shell);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+    .ed-mech {
+      font-size: 14.5px;
+      color: var(--text-sub);
+      line-height: 1.75;
+      padding-top: 14px;
+      border-top: 1px solid var(--lg-border-hair);
     }
 
-    .fact-tile.pro { border-top: 3px solid var(--lfu-main); }
-    .fact-tile.con { border-top: 3px solid var(--danger-main); }
-    .fact-tile.mech { border-top: 3px solid var(--accent-main); }
-
-    .fact-label { font-size: 13px; font-weight: 800; color: var(--text-main); }
-    .fact-body { font-size: 14px; color: var(--text-sub); line-height: 1.65; }
-    .fact-body code {
+    .ed-mech code {
       font-family: var(--font-mono);
-      font-size: 12.5px;
-      padding: 1px 5px;
-      border-radius: 5px;
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--lg-recessed-bg);
       color: var(--text-main);
     }
 
-    .intro-actions {
+    .ed-aside {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      border-left: 1px solid var(--lg-border-hair);
+      padding-left: 32px;
+    }
+
+    @media (max-width: 820px) {
+      .ed-aside { border-left: none; border-top: 1px solid var(--lg-border-hair); padding-left: 0; padding-top: 20px; }
+    }
+
+    .ed-row {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--lg-border-hair);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .ed-row:first-child { padding-top: 0; }
+    .ed-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .ed-row-head {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .ed-row-head.pro { color: var(--lfu-main); }
+    .ed-row-head.con { color: var(--danger-main); }
+
+    .ed-row-text {
+      font-size: 14px;
+      color: var(--text-sub);
+      line-height: 1.65;
     }
 
     /* ==========================================================================
-       Gemini 悬浮胶囊式播控栏 (Prompt-Pill Control Bar)
+       液态玻璃播控胶囊栏与按钮
        ========================================================================== */
-    .control-pill-bar {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
+    .control-bar {
       border-radius: var(--radius-pill);
       padding: 8px 12px;
       display: flex;
@@ -541,16 +625,15 @@
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
-      box-shadow: var(--shadow-card);
     }
 
-    @media (max-width: 840px) { .control-pill-bar { border-radius: var(--radius-lg); } }
+    @media (max-width: 820px) { .control-bar { border-radius: var(--radius-lg); } }
 
-    .btn-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; position: relative; z-index: 1; }
 
-    .sc-pill {
+    .sc-btn {
       background: transparent;
-      border: 1px solid var(--border-subtle);
+      border: 1px solid transparent;
       color: var(--text-sub);
       padding: 6px 14px;
       border-radius: var(--radius-pill);
@@ -558,28 +641,22 @@
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
-    .sc-pill:hover { color: var(--text-main); border-color: var(--border-strong); }
-    .sc-pill.active {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
+    .sc-btn:hover { color: var(--text-main); background: var(--lg-recessed-bg); }
+    .sc-btn.active {
+      background: var(--lg-tile-bg);
+      border-color: var(--lg-border-outer);
       color: var(--accent-main);
+      box-shadow: var(--shadow-tile);
       font-weight: 700;
     }
-    .sc-pill.active.lfu-tone {
-      background: var(--lfu-soft);
-      border-color: var(--lfu-border);
-      color: var(--lfu-main);
-    }
+    .sc-btn.active.lfu-tone { color: var(--lfu-main); }
 
-    .btn-accent {
-      background: var(--accent-main);
+    .lg-btn-primary {
+      background: linear-gradient(155deg, rgba(27, 100, 242, 0.92), rgba(19, 78, 210, 0.96));
       color: var(--text-on-accent);
-      border: none;
+      border: 1px solid rgba(255, 255, 255, 0.34);
       padding: 7px 18px;
       border-radius: var(--radius-pill);
       font-size: 13.5px;
@@ -587,17 +664,23 @@
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
-      box-shadow: 0 4px 14px -4px var(--accent-glow);
-      transition: transform 0.2s var(--ease-spring), filter 0.16s ease;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        0 8px 20px -8px rgba(27, 100, 242, 0.55);
+      transition: transform 0.22s var(--ease-spring), filter 0.18s ease;
     }
-    .btn-accent.lfu { background: var(--lfu-main); color: #ffffff; box-shadow: 0 4px 14px -4px var(--lfu-glow); }
-    [data-theme="dark"] .btn-accent.lfu { color: #072711; }
-    .btn-accent:hover { transform: translateY(-1px); filter: brightness(1.06); }
-    .btn-accent:active { transform: translateY(1px) scale(0.98); }
+    .lg-btn-primary.lfu {
+      background: linear-gradient(155deg, rgba(14, 122, 83, 0.92), rgba(10, 96, 65, 0.96));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.40),
+        0 8px 20px -8px rgba(14, 122, 83, 0.52);
+    }
+    .lg-btn-primary:hover { transform: translateY(-1px); filter: brightness(1.07); }
+    .lg-btn-primary:active { transform: translateY(1px) scale(0.97); }
 
-    .btn-soft {
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+    .lg-btn {
+      background: var(--lg-tile-bg);
+      border: 1px solid var(--lg-border-outer);
       color: var(--text-main);
       padding: 6px 12px;
       border-radius: var(--radius-pill);
@@ -606,17 +689,18 @@
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
-      transition: transform 0.2s var(--ease-spring), border-color 0.16s ease;
+      box-shadow: var(--shadow-tile);
+      transition: transform 0.2s var(--ease-spring), color 0.16s ease, border-color 0.16s ease;
     }
-    .btn-soft:hover { border-color: var(--accent-main); transform: translateY(-1px); }
-    .btn-soft:active { transform: translateY(1px) scale(0.98); box-shadow: var(--recess-inner-shadow); }
-    .btn-soft.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-main); font-weight: 700; }
+    .lg-btn:hover { transform: translateY(-1px); border-color: var(--accent-border); }
+    .lg-btn:active { transform: translateY(1px) scale(0.97); box-shadow: var(--recess-inner-shadow); }
+    .lg-btn.warn { color: var(--warn-main); border-color: var(--warn-border); }
 
     .speed-well {
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+      background: var(--lg-recessed-bg);
+      border: 1px solid var(--lg-border-hair);
       border-radius: var(--radius-pill);
-      padding: 3px;
+      padding: 2px;
       display: inline-flex;
       gap: 2px;
       box-shadow: var(--recess-inner-shadow);
@@ -632,69 +716,72 @@
       color: var(--text-sub);
       cursor: pointer;
     }
-    .speed-btn.active { background: var(--surface-card); color: var(--text-main); box-shadow: var(--shadow-slot); }
+    .speed-btn.active {
+      background: var(--lg-tile-bg);
+      color: var(--text-main);
+      box-shadow: var(--shadow-tile);
+    }
 
-    .step-chip {
+    .step-text {
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 700;
       color: var(--text-muted);
-      padding: 4px 10px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+      padding: 0 6px;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
 
     /* ==========================================================================
-       紧凑请求流轨道
+       主液态玻璃演练舞台（去套娃：请求流、指标标尺、槽位、拓扑一体化排布）
        ========================================================================== */
-    .stream-card {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 10px 14px;
+    .stage-inner {
+      position: relative;
+      z-index: 1;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      box-shadow: var(--shadow-card);
+    }
+
+    /* 请求流区域（发丝线分割，不额外套卡片） */
+    .stream-band {
+      padding: 14px 22px 16px 22px;
+      border-bottom: 1px solid var(--lg-border-hair);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
     }
 
     .stream-meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
-      font-size: 12px;
+      font-size: 12.5px;
       color: var(--text-muted);
       font-weight: 600;
     }
 
-    .phase-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .phase-pill {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 9px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+    .phase-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .phase-item {
+      font-size: 12px;
+      font-weight: 500;
       color: var(--text-muted);
+      transition: color 0.18s ease;
     }
-    .phase-pill.on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-main); font-weight: 700; }
-    .phase-pill.on.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-main); }
-    .phase-pill.on.alert { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-main); }
+    .phase-item.on { color: var(--accent-main); font-weight: 700; }
+    .phase-item.on.warn { color: var(--warn-main); }
+    .phase-item.on.alert { color: var(--danger-main); }
 
     .stream-rail {
       display: flex;
       align-items: flex-start;
-      gap: 7px;
+      gap: 8px;
       overflow-x: auto;
-      padding: 12px 10px 8px 10px;
+      padding: 13px 10px 8px 10px;
       border-radius: var(--radius-md);
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+      background: var(--lg-recessed-bg);
+      border: 1px solid var(--lg-border-hair);
       box-shadow: var(--recess-inner-shadow);
       scroll-behavior: smooth;
     }
@@ -706,8 +793,8 @@
       height: 36px;
       padding: 0 8px;
       border-radius: var(--radius-sm);
-      background: var(--surface-elevated);
-      border: 1.5px solid var(--border-subtle);
+      background: var(--lg-tile-bg);
+      border: 1px solid var(--lg-border-outer);
       color: var(--text-main);
       font-family: var(--font-mono);
       font-size: 13px;
@@ -716,195 +803,174 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: var(--shadow-slot);
+      box-shadow: var(--shadow-tile);
       transition: transform 0.18s var(--ease-spring), border-color 0.16s ease, opacity 0.16s ease;
     }
 
-    .s-card.role-hot { border-color: var(--accent-border); color: var(--accent-main); }
-    .s-card.role-scan { border-color: var(--warn-border); color: var(--warn-main); }
-    .s-card.role-ghost { border-color: var(--zombie-border); color: var(--zombie-main); }
-    .s-card.role-new { border-color: var(--lfu-border); color: var(--lfu-main); }
+    .s-card.role-hot { color: var(--accent-main); }
+    .s-card.role-scan { color: var(--warn-main); }
+    .s-card.role-ghost { color: var(--zombie-main); }
+    .s-card.role-new { color: var(--lfu-main); }
 
-    .s-card:hover { transform: translateY(-2px); border-color: var(--accent-main); }
+    .s-card:hover { transform: translateY(-2px); border-color: var(--accent-border); }
     .s-card.now {
-      background: var(--warn-soft);
-      border: 2px solid var(--warn-main);
-      color: var(--warn-main);
+      border: 1.5px solid var(--accent-main);
+      background: var(--accent-soft);
+      color: var(--accent-main);
       transform: translateY(-3px) scale(1.06);
     }
-    .s-card.done { opacity: 0.72; }
+    .s-card.done { opacity: 0.68; }
 
     .s-div-tag {
       position: absolute;
       top: -9px;
-      right: -4px;
+      right: -3px;
       font-size: 9px;
       font-weight: 800;
       padding: 0 5px;
       line-height: 15px;
       border-radius: var(--radius-pill);
       background: var(--warn-main);
-      color: #ffffff;
+      color: #FFFFFF;
       pointer-events: none;
     }
-    [data-theme="dark"] .s-div-tag { color: #1F1F1F; }
+    [data-theme="dark"] .s-div-tag { color: #12161F; }
 
     .s-dots { display: flex; gap: 4px; height: 8px; align-items: center; }
-    .s-dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+    .s-dot { width: 6.5px; height: 6.5px; border-radius: 50%; border: 1.5px solid var(--lg-border-hair); }
     .s-dot.lru-hit { background: var(--accent-main); border-color: var(--accent-main); }
     .s-dot.lfu-hit { background: var(--lfu-main); border-color: var(--lfu-main); }
     .s-dot.miss { border-color: var(--danger-main); }
 
     /* ==========================================================================
-       集成式演练模块（命中率、当前页、状态、淘汰原因全部紧凑内嵌在模块头部）
+       模块核心展示区（排版式数据标尺：消灭彩色药丸堆砌）
        ========================================================================== */
-    .engine-module {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-card);
-      padding: 18px 20px;
+    .engine-section {
+      padding: 20px 22px 22px 22px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 15px;
     }
 
-    .engine-module.lru-accent { border-top: 3px solid var(--accent-main); }
-    .engine-module.lfu-accent { border-top: 3px solid var(--lfu-main); }
+    .compare-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    @media (max-width: 960px) { .compare-split { grid-template-columns: 1fr; } }
 
-    .module-head {
+    .compare-split .engine-section:first-child { border-right: 1px solid var(--lg-border-hair); }
+    @media (max-width: 960px) {
+      .compare-split .engine-section:first-child { border-right: none; border-bottom: 1px solid var(--lg-border-hair); }
+    }
+
+    .engine-header {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       flex-wrap: wrap;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border-subtle);
     }
 
-    .module-title-group {
+    .engine-ident {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       gap: 10px;
-      flex-wrap: wrap;
     }
 
-    .module-name {
-      font-size: 16.5px;
+    .engine-name {
+      font-size: 18px;
       font-weight: 800;
+      letter-spacing: -0.02em;
       color: var(--text-main);
     }
+    .engine-name.lru { color: var(--accent-main); }
+    .engine-name.lfu { color: var(--lfu-main); }
 
-    .status-chip {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 800;
-      padding: 2px 10px;
-      border-radius: var(--radius-pill);
-      border: 1px solid transparent;
-      white-space: nowrap;
+    .status-text {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
     }
-    .status-chip.hit { background: var(--lfu-soft); color: var(--lfu-main); border-color: var(--lfu-border); }
-    .status-chip.miss { background: var(--accent-soft); color: var(--accent-main); border-color: var(--accent-border); }
-    .status-chip.evict { background: var(--danger-soft); color: var(--danger-main); border-color: var(--danger-border); }
-    .status-chip.idle { background: var(--surface-recessed); color: var(--text-muted); border-color: var(--border-subtle); }
+    .status-text.hit { color: var(--lfu-main); }
+    .status-text.miss { color: var(--accent-main); }
+    .status-text.evict { color: var(--danger-main); }
 
-    /* 紧凑内嵌指标组：命中率、当前页、检验阶段、盲区统计 */
-    .inline-metrics {
+    /* 干净的排版数据标尺（无药丸堆砌） */
+    .telemetry-ruler {
       display: flex;
-      align-items: center;
-      gap: 8px;
+      align-items: baseline;
+      gap: 14px;
       flex-wrap: wrap;
       font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text-muted);
       font-variant-numeric: tabular-nums;
     }
 
-    .metric-pill {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-sub);
-      white-space: nowrap;
-    }
-
-    .metric-pill.rate-lru {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      color: var(--accent-main);
-      font-size: 13px;
+    .telemetry-ruler .num-strong {
+      font-size: 16px;
       font-weight: 800;
+      color: var(--text-main);
     }
+    .telemetry-ruler .num-strong.lru { color: var(--accent-main); }
+    .telemetry-ruler .num-strong.lfu { color: var(--lfu-main); }
+    .telemetry-ruler .alert-txt { color: var(--danger-main); font-weight: 700; }
+    .telemetry-ruler .zombie-txt { color: var(--zombie-main); font-weight: 700; }
 
-    .metric-pill.rate-lfu {
-      background: var(--lfu-soft);
-      border-color: var(--lfu-border);
-      color: var(--lfu-main);
-      font-size: 13px;
-      font-weight: 800;
-    }
-
-    .metric-pill.danger {
-      background: var(--danger-soft);
-      border-color: var(--danger-border);
-      color: var(--danger-main);
-    }
-
-    .metric-pill.zombie {
-      background: var(--zombie-soft);
-      border-color: var(--zombie-border);
-      color: var(--zombie-main);
-    }
-
-    /* 一句话命中/淘汰原因（直接紧贴在模块内，极省空间） */
-    .cause-line {
+    /* 一句话替换原因（无左侧彩条，清爽自然） */
+    .cause-caption {
       font-size: 13.5px;
       color: var(--text-sub);
-      background: var(--bg-shell);
-      border-radius: var(--radius-sm);
-      padding: 8px 12px;
-      border-left: 3px solid var(--accent-main);
-      line-height: 1.5;
+      line-height: 1.55;
+      min-height: 22px;
     }
-    .cause-line.lfu { border-left-color: var(--lfu-main); }
-    .cause-line.divergent { border-left-color: var(--warn-main); background: var(--warn-soft); color: var(--text-main); }
-    .cause-line strong { color: var(--text-main); }
+    .cause-caption strong { color: var(--text-main); font-weight: 700; }
+    .cause-caption.divergent { color: var(--text-main); }
+    .cause-caption.divergent .div-lead { color: var(--warn-main); font-weight: 800; }
 
-    /* 物理槽位网格 */
+    /* 光学晶砖物理槽位 */
     .frame-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
+      gap: 11px;
     }
     @media (max-width: 620px) { .frame-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
     .frame-tile {
-      background: var(--surface-elevated);
-      border: 1.5px solid var(--border-subtle);
+      background: var(--lg-tile-bg);
+      border: 1px solid var(--lg-border-outer);
       border-radius: var(--radius-md);
-      padding: 24px 8px 14px 8px;
-      min-height: 118px;
+      padding: 24px 8px 15px 8px;
+      min-height: 122px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       position: relative;
-      box-shadow: var(--shadow-slot);
+      box-shadow: var(--shadow-tile);
       overflow: hidden;
-      transition: transform 0.22s var(--ease-spring), border-color 0.18s ease, background-color 0.18s ease;
+      transition: transform 0.24s var(--ease-spring), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .frame-tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--lg-sheen);
+      pointer-events: none;
     }
 
     .frame-tile.empty {
-      background: var(--surface-recessed);
-      border: 1.5px dashed var(--border-strong);
+      background: var(--lg-recessed-bg);
+      border: 1px dashed var(--lg-border-hair);
       box-shadow: var(--recess-inner-shadow);
     }
-    .frame-tile.next-victim { border-style: dashed; border-color: var(--danger-main); }
-    .frame-tile.zombie { border-color: var(--zombie-main); background: var(--zombie-soft); }
-    .frame-tile.hit-on { border-color: var(--lfu-main); background: var(--lfu-soft); }
-    .frame-tile.evict-on { border-color: var(--warn-main); background: var(--warn-soft); }
+    .frame-tile.empty::before { display: none; }
+
+    .frame-tile.next-victim { border: 1.5px dashed var(--danger-border); }
+    .frame-tile.zombie { border-color: var(--zombie-border); background: var(--zombie-soft); }
+    .frame-tile.hit-on { border-color: var(--lfu-border); background: var(--lfu-soft); }
+    .frame-tile.evict-on { border-color: var(--warn-border); background: var(--warn-soft); }
 
     .frame-tile.anim-hit { animation: tileHit 0.42s var(--ease-spring); }
     @keyframes tileHit {
@@ -914,7 +980,7 @@
     }
     .frame-tile.anim-in { animation: tileIn 0.36s var(--ease-spring); }
     @keyframes tileIn {
-      0% { transform: translateY(-10px) scale(0.92); opacity: 0.35; }
+      0% { transform: translateY(-10px) scale(0.93); opacity: 0.4; }
       100% { transform: translateY(0) scale(1); opacity: 1; }
     }
     .frame-tile.anim-swap { animation: tileSwap 0.46s var(--ease-spring); }
@@ -927,35 +993,35 @@
 
     .f-idx {
       position: absolute;
-      top: 6px;
-      left: 8px;
+      top: 7px;
+      left: 9px;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 700;
       color: var(--text-muted);
     }
 
-    .f-flag {
+    .f-state {
       position: absolute;
-      top: 5px;
-      right: 6px;
-      font-size: 9.5px;
-      font-weight: 800;
-      padding: 1px 6px;
-      border-radius: var(--radius-pill);
+      top: 7px;
+      right: 9px;
+      font-size: 10px;
+      font-weight: 700;
       white-space: nowrap;
     }
-    .f-flag.victim { background: var(--danger-soft); color: var(--danger-main); border: 1px solid var(--danger-border); }
-    .f-flag.zombie { background: var(--zombie-soft); color: var(--zombie-main); border: 1px solid var(--zombie-border); }
-    .f-flag.mru { background: var(--accent-soft); color: var(--accent-main); border: 1px solid var(--accent-border); }
+    .f-state.victim { color: var(--danger-main); }
+    .f-state.zombie { color: var(--zombie-main); }
+    .f-state.mru { color: var(--accent-main); }
 
     .f-page {
       font-family: var(--font-mono);
-      font-size: 20px;
+      font-size: 21px;
       font-weight: 800;
       letter-spacing: -0.02em;
       color: var(--text-main);
       line-height: 1.1;
+      position: relative;
+      z-index: 1;
     }
     .f-page.role-hot { color: var(--accent-main); }
     .f-page.role-scan { color: var(--warn-main); }
@@ -963,35 +1029,33 @@
     .f-page.role-new { color: var(--lfu-main); }
 
     .f-meta {
-      margin-top: 6px;
+      margin-top: 7px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       font-family: var(--font-mono);
       font-size: 11px;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
+      position: relative;
+      z-index: 1;
     }
-    .f-primary { font-weight: 800; color: var(--text-main); }
+    .f-primary { font-weight: 700; color: var(--text-main); }
     .f-sub { color: var(--text-muted); }
-    .f-sub.warn { color: var(--danger-main); font-weight: 800; }
+    .f-sub.warn { color: var(--danger-main); font-weight: 700; }
 
-    .f-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; background: var(--surface-recessed); }
+    .f-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--lg-recessed-bg); }
     .f-bar-fill { height: 100%; background: var(--accent-main); transform-origin: left center; transition: transform 0.24s var(--ease-out); }
     .f-bar-fill.lfu { background: var(--lfu-main); }
     .f-bar-fill.zombie { background: var(--zombie-main); }
 
     .evict-float {
       position: absolute;
-      top: 4px;
+      top: 5px;
       left: 50%;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 800;
-      padding: 1px 6px;
-      border-radius: var(--radius-pill);
-      background: var(--danger-soft);
-      border: 1px solid var(--danger-border);
       color: var(--danger-main);
       pointer-events: none;
       white-space: nowrap;
@@ -1004,89 +1068,80 @@
       100% { opacity: 0; transform: translateX(-50%) translateY(-4px); }
     }
 
-    .svg-well {
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
+    .lg-well {
+      background: var(--lg-recessed-bg);
+      border: 1px solid var(--lg-border-hair);
       border-radius: var(--radius-md);
-      padding: 8px 10px;
+      padding: 9px 11px;
       box-shadow: var(--recess-inner-shadow);
     }
-    .svg-well svg { width: 100%; height: auto; display: block; }
+    .lg-well svg { width: 100%; height: auto; display: block; }
 
-    .evict-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+    .evict-line {
+      font-family: var(--font-mono);
       font-size: 12px;
       color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .evict-row.empty-hide { display: none; }
+    .evict-line.empty-hide { display: none; }
+    .ev-item { color: var(--text-sub); font-weight: 600; }
+    .ev-item.bad { color: var(--danger-main); font-weight: 700; }
+    .ev-item.good { color: var(--lfu-main); font-weight: 700; }
 
-    .ev-pill {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-recessed);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-sub);
-    }
-    .ev-pill.bad { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-main); }
-    .ev-pill.good { background: var(--lfu-soft); border-color: var(--lfu-border); color: var(--lfu-main); }
-
-    /* 同屏对比双栏网格 */
-    .compare-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 14px;
-    }
-    @media (max-width: 960px) { .compare-grid { grid-template-columns: 1fr; } }
-
-    /* 紧凑演化折线图卡片 */
-    .chart-card {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 14px 18px;
-      box-shadow: var(--shadow-card);
+    /* 底部演化折线图带 */
+    .chart-band {
+      padding: 16px 22px 20px 22px;
+      border-top: 1px solid var(--lg-border-hair);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .chart-head {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
-    .chart-title { font-size: 13.5px; font-weight: 800; color: var(--text-main); }
+    .chart-title { font-size: 13.5px; font-weight: 700; color: var(--text-main); }
     .chart-readout { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-    /* 精炼核心对照表（Booktabs 学术三线表） */
-    .matrix-card {
-      padding: 24px 28px;
+    /* 学术三线表 */
+    .matrix-wrap {
+      padding: 30px 34px;
+      position: relative;
+      z-index: 1;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 20px;
     }
+    @media (max-width: 680px) { .matrix-wrap { padding: 20px 18px; } }
+
+    .matrix-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
     .matrix-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
     .matrix-table th {
-      padding: 10px 12px;
-      border-top: 2px solid var(--text-main);
-      border-bottom: 1.5px solid var(--border-strong);
+      padding: 11px 12px;
+      border-top: 1.5px solid var(--text-main);
+      border-bottom: 1px solid var(--lg-border-hair);
       color: var(--text-main);
       font-size: 13px;
       font-weight: 700;
       white-space: nowrap;
     }
-    .matrix-table td { padding: 12px; border-bottom: 1px solid var(--border-subtle); color: var(--text-sub); }
-    .matrix-table tbody tr:last-child td { border-bottom: 2px solid var(--text-main); }
-    .matrix-table tbody tr:hover { background: var(--bg-shell); }
+    .matrix-table td { padding: 14px 12px; border-bottom: 1px solid var(--lg-border-hair); color: var(--text-sub); }
+    .matrix-table tbody tr:last-child td { border-bottom: 1.5px solid var(--text-main); }
 
     button:focus-visible { outline: 2px solid var(--accent-main); outline-offset: 2px; }
 
@@ -1102,44 +1157,32 @@
 </head>
 <body>
 
-  <div class="gemini-backdrop" aria-hidden="true"></div>
+  <div class="optical-canvas" aria-hidden="true">
+    <div class="optical-mark">BUFFER</div>
+  </div>
 
   <div class="app-wrap">
 
-    <!-- Gemini 悬浮高斯模糊导航栏（3 主板块 + 内嵌二级分页） -->
-    <header class="top-bar">
-      <div class="brand-slot">
-        <span class="brand-spark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <rect x="2" y="3" width="12" height="3.5" rx="1.75" fill="currentColor"/>
-            <rect x="2" y="9.5" width="8.5" height="3.5" rx="1.75" fill="currentColor" opacity="0.55"/>
-          </svg>
-        </span>
-        <span class="brand-text">缓冲池页面置换</span>
-      </div>
+    <!-- 悬浮液态玻璃顶栏（无装饰编号，三板块 + 二级分页） -->
+    <header class="top-bar lg-capsule">
+      <span class="brand-title">缓冲池页面置换</span>
 
-      <nav class="nav-pill-well" role="tablist" aria-label="主板块">
-        <button class="nav-pill active" id="modLru" data-mod="lru" type="button" role="tab" aria-selected="true">
-          <span class="idx">01</span><span>LRU</span>
-        </button>
-        <button class="nav-pill" id="modLfu" data-mod="lfu" type="button" role="tab" aria-selected="false">
-          <span class="idx">02</span><span>LFU</span>
-        </button>
-        <button class="nav-pill" id="modCompare" data-mod="compare" type="button" role="tab" aria-selected="false">
-          <span class="idx">03</span><span>算法对比</span>
-        </button>
+      <nav class="nav-seg" role="tablist" aria-label="主板块">
+        <button class="nav-btn active" id="modLru" data-mod="lru" type="button" role="tab" aria-selected="true">LRU</button>
+        <button class="nav-btn" id="modLfu" data-mod="lfu" type="button" role="tab" aria-selected="false">LFU</button>
+        <button class="nav-btn" id="modCompare" data-mod="compare" type="button" role="tab" aria-selected="false">算法对比</button>
       </nav>
 
       <div class="bar-right">
-        <div class="subtab-well" role="tablist" aria-label="二级分页">
+        <div class="nav-seg" role="tablist" aria-label="二级分页">
           <button class="subtab-btn active" id="subBtn1" type="button" role="tab">算法介绍</button>
           <button class="subtab-btn" id="subBtn2" type="button" role="tab">动画演示</button>
         </div>
 
-        <button class="theme-pill" id="btnThemeToggle" type="button" aria-label="切换浅色或深色主题">
+        <button class="theme-btn" id="btnThemeToggle" type="button" aria-label="切换浅色或深色主题">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <circle cx="8" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/>
-            <path d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.5 3.5L4.6 4.6M11.4 11.4L12.5 12.5M12.5 3.5L11.4 4.6M4.6 11.4L3.5 12.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="3.4" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.5 3.5L4.6 4.6M11.4 11.4L12.5 12.5M12.5 3.5L11.4 4.6M4.6 11.4L3.5 12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
           </svg>
           <span id="themeLabel">深色</span>
         </button>
@@ -1147,31 +1190,30 @@
     </header>
 
     <!-- ========================================================
-         01-A: LRU · 算法介绍（一语中的、简洁明了）
+         LRU · 算法介绍（非对称编辑液态玻璃版式，无 3 列彩条）
          ======================================================== -->
     <section class="view-panel active" id="panelLruIntro">
-      <div class="gemini-shell">
-        <div class="surface-card intro-card">
-          <div class="intro-head">
-            <div>
-              <h1 class="intro-title">LRU · 最近最少使用</h1>
-              <p class="intro-oneliner">谁最近刚访问过就留谁，最久没用的先淘汰。</p>
+      <div class="lg-panel">
+        <div class="editorial-sheet">
+          <div class="ed-lead">
+            <h1 class="ed-title">LRU · 最近最少使用</h1>
+            <p class="ed-claim">保留最近刚访问的页，淘汰最久未被访问的页。</p>
+            <p class="ed-mech">
+              底层以<strong>哈希表 + 双向链表</strong>实现 <code>O(1)</code> 调度：命中或新载入直接移至 <code>MRU 头部</code>；缓冲池满时，直接驱逐 <code>LRU 尾部</code>节点。
+            </p>
+            <div style="margin-top:6px;">
+              <button class="lg-btn-primary" id="btnEnterLruSim" type="button">进入 LRU 动画演示 →</button>
             </div>
-            <button class="btn-accent" id="btnEnterLruSim" type="button">进入 LRU 动画演示 →</button>
           </div>
 
-          <div class="intro-grid">
-            <div class="fact-tile mech">
-              <span class="fact-label">O(1) 底层机制</span>
-              <p class="fact-body"><strong>哈希表 + 双向链表</strong>：命中或新载入均移至 <code>MRU 头部</code>；槽位满时直接驱逐 <code>LRU 尾部</code> 最久未用页。</p>
+          <div class="ed-aside">
+            <div class="ed-row">
+              <span class="ed-row-head pro">核心优势</span>
+              <p class="ed-row-text">天然具备时间遗忘能力，业务切换至新工作集时旧页自然滑向尾部出池，收敛迅速。</p>
             </div>
-            <div class="fact-tile pro">
-              <span class="fact-label">核心优势</span>
-              <p class="fact-body">自带<strong>时间遗忘能力</strong>，业务切换至新工作集时旧页自然滑向尾部出池，收敛极快。</p>
-            </div>
-            <div class="fact-tile con">
-              <span class="fact-label">致命短板（忽略频次）</span>
-              <p class="fact-body">一次<strong>全表扫描</strong>会用一次性冷页占满头部，把高频核心热点全部挤出缓冲池。</p>
+            <div class="ed-row">
+              <span class="ed-row-head con">致命短板（忽略频次）</span>
+              <p class="ed-row-text">单次全表扫描会用一次性冷页占满链表头部，把真正高频的核心热页全部挤出。</p>
             </div>
           </div>
         </div>
@@ -1179,87 +1221,88 @@
     </section>
 
     <!-- ========================================================
-         01-B: LRU · 动画演示（命中率与淘汰原因紧凑内嵌于模块内）
+         LRU · 动画演示
          ======================================================== -->
     <section class="view-panel" id="panelLruSim">
-      <div class="gemini-shell">
-        <div class="control-pill-bar">
-          <div class="btn-row">
-            <button class="sc-pill active" data-mod="lru" data-sc="NORMAL" type="button">1. 常规局部性</button>
-            <button class="sc-pill" data-mod="lru" data-sc="POLLUTION" type="button">2. 全表扫描冲击</button>
-          </div>
-          <div class="btn-row">
-            <button class="btn-accent" id="btnLruPlay" type="button">开始</button>
-            <button class="btn-soft" id="btnLruPrev" type="button">上一步</button>
-            <button class="btn-soft" id="btnLruNext" type="button">下一步</button>
-            <button class="btn-soft" id="btnLruReset" type="button">重置</button>
-            <span class="step-chip" id="stepLru">0 / 8</span>
-            <div class="speed-well">
-              <button class="speed-btn active" data-speed="1" type="button">1x</button>
-              <button class="speed-btn" data-speed="2" type="button">2x</button>
-            </div>
+      <div class="control-bar lg-capsule">
+        <div class="btn-row">
+          <button class="sc-btn active" data-mod="lru" data-sc="NORMAL" type="button">常规局部性</button>
+          <button class="sc-btn" data-mod="lru" data-sc="POLLUTION" type="button">全表扫描冲击</button>
+        </div>
+        <div class="btn-row">
+          <button class="lg-btn-primary" id="btnLruPlay" type="button">开始</button>
+          <button class="lg-btn" id="btnLruPrev" type="button">上一步</button>
+          <button class="lg-btn" id="btnLruNext" type="button">下一步</button>
+          <button class="lg-btn" id="btnLruReset" type="button">重置</button>
+          <span class="step-text" id="stepLru">0 / 8</span>
+          <div class="speed-well">
+            <button class="speed-btn active" data-speed="1" type="button">1x</button>
+            <button class="speed-btn" data-speed="2" type="button">2x</button>
           </div>
         </div>
+      </div>
 
-        <div class="stream-card">
-          <div class="stream-meta">
-            <span>请求序列</span>
-            <div class="phase-bar" id="phaseLru"></div>
-          </div>
-          <div class="stream-rail" id="trackLru"></div>
-        </div>
-
-        <div class="engine-module lru-accent">
-          <div class="module-head">
-            <div class="module-title-group">
-              <span class="module-name">LRU 缓冲池</span>
-              <span class="status-chip idle" id="statusLru">待运行</span>
+      <div class="lg-panel">
+        <div class="stage-inner">
+          <div class="stream-band">
+            <div class="stream-meta">
+              <span>请求序列</span>
+              <div class="phase-bar" id="phaseLru"></div>
             </div>
-            <div class="inline-metrics">
-              <span class="metric-pill" id="curPageLru">当前页 —</span>
-              <span class="metric-pill rate-lru" id="rateLru">命中率 0.0% (0/0)</span>
+            <div class="stream-rail" id="trackLru"></div>
+          </div>
+
+          <div class="engine-section">
+            <div class="engine-header">
+              <div class="engine-ident">
+                <span class="engine-name lru">LRU 缓冲池</span>
+                <span class="status-text" id="statusLru">就绪</span>
+              </div>
+              <div class="telemetry-ruler">
+                <span id="curPageLru">当前页 —</span>
+                <span>命中 <strong class="num-strong lru" id="rateLru">0.0%</strong> <span id="ratioLru">(0/0)</span></span>
+              </div>
             </div>
+
+            <div class="cause-caption" id="causeLru">按最近访问次序淘汰最久未用页。</div>
+
+            <div class="frame-grid" id="slotsLru"></div>
+
+            <div class="lg-well">
+              <svg id="svgLru" viewBox="0 0 860 90" role="img" aria-label="LRU 双向链表次序"></svg>
+            </div>
+
+            <div class="evict-line empty-hide" id="evictLru"></div>
           </div>
-
-          <div class="cause-line" id="causeLru">等待首条页面请求进入。</div>
-
-          <div class="frame-grid" id="slotsLru"></div>
-
-          <div class="svg-well">
-            <svg id="svgLru" viewBox="0 0 860 92" role="img" aria-label="LRU 双向链表次序"></svg>
-          </div>
-
-          <div class="evict-row empty-hide" id="evictLru"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================
-         02-A: LFU · 算法介绍（一语中的、简洁明了）
+         LFU · 算法介绍
          ======================================================== -->
     <section class="view-panel" id="panelLfuIntro">
-      <div class="gemini-shell">
-        <div class="surface-card intro-card">
-          <div class="intro-head">
-            <div>
-              <h1 class="intro-title">LFU · 最不经常使用</h1>
-              <p class="intro-oneliner lfu">谁历史累计访问最多就留谁，访问最少的先淘汰。</p>
+      <div class="lg-panel">
+        <div class="editorial-sheet">
+          <div class="ed-lead">
+            <h1 class="ed-title">LFU · 最不经常使用</h1>
+            <p class="ed-claim lfu">保留历史累计访问最多的页，淘汰访问最少的页。</p>
+            <p class="ed-mech">
+              底层以<strong>多级频次桶 + 桶内 FIFO</strong>实现 <code>O(1)</code> 调度：命中跨桶升频；缓冲池满时，经 <code>min_freq</code> 指针直达最低频次桶并淘汰最早进入页。
+            </p>
+            <div style="margin-top:6px;">
+              <button class="lg-btn-primary lfu" id="btnEnterLfuSim" type="button">进入 LFU 动画演示 →</button>
             </div>
-            <button class="btn-accent lfu" id="btnEnterLfuSim" type="button">进入 LFU 动画演示 →</button>
           </div>
 
-          <div class="intro-grid">
-            <div class="fact-tile mech">
-              <span class="fact-label">O(1) 底层机制</span>
-              <p class="fact-body"><strong>多级频次桶 + 桶内 FIFO</strong>：命中跨桶升频，满槽由 <code>min_freq</code> 指针定位最低桶并淘汰最早进入页。</p>
+          <div class="ed-aside">
+            <div class="ed-row">
+              <span class="ed-row-head pro">核心优势</span>
+              <p class="ed-row-text">高频壁垒天然隔绝一次性全表扫描，冷页只能在最低频次桶内自替，核心热页稳固。</p>
             </div>
-            <div class="fact-tile pro">
-              <span class="fact-label">核心优势</span>
-              <p class="fact-body">凭<strong>高频壁垒抗全表扫描</strong>，一次性冷页只能停留在 <code>Freq=1</code> 桶内自替，核心热页稳固。</p>
-            </div>
-            <div class="fact-tile con">
-              <span class="fact-label">致命短板（缺乏衰减）</span>
-              <p class="fact-body">早期高频页冷却后仍靠高计数<strong>僵死锁槽</strong>，导致新活跃工作集反复缺页饥饿。</p>
+            <div class="ed-row">
+              <span class="ed-row-head con">致命短板（缺乏衰减）</span>
+              <p class="ed-row-text">早期高频页冷却后依然霸占槽位形成僵死锁槽，新活跃工作集反复缺页饥饿。</p>
             </div>
           </div>
         </div>
@@ -1267,163 +1310,165 @@
     </section>
 
     <!-- ========================================================
-         02-B: LFU · 动画演示（紧凑集成式模块）
+         LFU · 动画演示
          ======================================================== -->
     <section class="view-panel" id="panelLfuSim">
-      <div class="gemini-shell">
-        <div class="control-pill-bar">
-          <div class="btn-row">
-            <button class="sc-pill active lfu-tone" data-mod="lfu" data-sc="NORMAL" type="button">1. 常规与同频仲裁</button>
-            <button class="sc-pill" data-mod="lfu" data-sc="SCLEROSIS" type="button">2. 历史频次僵死</button>
-          </div>
-          <div class="btn-row">
-            <button class="btn-accent lfu" id="btnLfuPlay" type="button">开始</button>
-            <button class="btn-soft" id="btnLfuPrev" type="button">上一步</button>
-            <button class="btn-soft" id="btnLfuNext" type="button">下一步</button>
-            <button class="btn-soft" id="btnLfuReset" type="button">重置</button>
-            <span class="step-chip" id="stepLfu">0 / 8</span>
-            <div class="speed-well">
-              <button class="speed-btn active" data-speed="1" type="button">1x</button>
-              <button class="speed-btn" data-speed="2" type="button">2x</button>
-            </div>
+      <div class="control-bar lg-capsule">
+        <div class="btn-row">
+          <button class="sc-btn active lfu-tone" data-mod="lfu" data-sc="NORMAL" type="button">常规与同频仲裁</button>
+          <button class="sc-btn" data-mod="lfu" data-sc="SCLEROSIS" type="button">历史频次僵死</button>
+        </div>
+        <div class="btn-row">
+          <button class="lg-btn-primary lfu" id="btnLfuPlay" type="button">开始</button>
+          <button class="lg-btn" id="btnLfuPrev" type="button">上一步</button>
+          <button class="lg-btn" id="btnLfuNext" type="button">下一步</button>
+          <button class="lg-btn" id="btnLfuReset" type="button">重置</button>
+          <span class="step-text" id="stepLfu">0 / 8</span>
+          <div class="speed-well">
+            <button class="speed-btn active" data-speed="1" type="button">1x</button>
+            <button class="speed-btn" data-speed="2" type="button">2x</button>
           </div>
         </div>
+      </div>
 
-        <div class="stream-card">
-          <div class="stream-meta">
-            <span>请求序列</span>
-            <div class="phase-bar" id="phaseLfu"></div>
-          </div>
-          <div class="stream-rail" id="trackLfu"></div>
-        </div>
-
-        <div class="engine-module lfu-accent">
-          <div class="module-head">
-            <div class="module-title-group">
-              <span class="module-name">LFU 缓冲池</span>
-              <span class="status-chip idle" id="statusLfu">待运行</span>
+      <div class="lg-panel">
+        <div class="stage-inner">
+          <div class="stream-band">
+            <div class="stream-meta">
+              <span>请求序列</span>
+              <div class="phase-bar" id="phaseLfu"></div>
             </div>
-            <div class="inline-metrics">
-              <span class="metric-pill" id="curPageLfu">当前页 —</span>
-              <span class="metric-pill rate-lfu" id="rateLfu">命中率 0.0% (0/0)</span>
+            <div class="stream-rail" id="trackLfu"></div>
+          </div>
+
+          <div class="engine-section">
+            <div class="engine-header">
+              <div class="engine-ident">
+                <span class="engine-name lfu">LFU 缓冲池</span>
+                <span class="status-text" id="statusLfu">就绪</span>
+              </div>
+              <div class="telemetry-ruler">
+                <span id="curPageLfu">当前页 —</span>
+                <span>命中 <strong class="num-strong lfu" id="rateLfu">0.0%</strong> <span id="ratioLfu">(0/0)</span></span>
+              </div>
             </div>
+
+            <div class="cause-caption" id="causeLfu">按累计频次与最低桶 FIFO 次序淘汰。</div>
+
+            <div class="frame-grid" id="slotsLfu"></div>
+
+            <div class="lg-well">
+              <svg id="svgLfu" viewBox="0 0 860 144" role="img" aria-label="LFU 多级频次桶拓扑"></svg>
+            </div>
+
+            <div class="evict-line empty-hide" id="evictLfu"></div>
           </div>
-
-          <div class="cause-line lfu" id="causeLfu">等待首条页面请求进入。</div>
-
-          <div class="frame-grid" id="slotsLfu"></div>
-
-          <div class="svg-well">
-            <svg id="svgLfu" viewBox="0 0 860 144" role="img" aria-label="LFU 多级频次桶拓扑"></svg>
-          </div>
-
-          <div class="evict-row empty-hide" id="evictLfu"></div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================
-         03-A: 算法对比 · 同屏对比（所有有效信息直接集成在左右模块内）
+         算法对比 · 同屏对比（单块大液态玻璃一体化舞台，零套娃）
          ======================================================== -->
     <section class="view-panel" id="panelCmpDemo">
-      <div class="gemini-shell">
-        <div class="control-pill-bar">
-          <div class="btn-row">
-            <button class="sc-pill active lfu-tone" data-mod="compare" data-sc="POLLUTION" type="button">1. 全表扫描冲击（LFU 胜）</button>
-            <button class="sc-pill" data-mod="compare" data-sc="SCLEROSIS" type="button">2. 历史频次僵死（LRU 胜）</button>
-          </div>
-          <div class="btn-row">
-            <button class="btn-accent" id="btnCmpPlay" type="button">开始</button>
-            <button class="btn-soft" id="btnCmpPrev" type="button">上一步</button>
-            <button class="btn-soft" id="btnCmpNext" type="button">下一步</button>
-            <button class="btn-soft warn" id="btnCmpDiv" type="button">下个分歧点</button>
-            <button class="btn-soft" id="btnCmpReset" type="button">重置</button>
-            <span class="step-chip" id="stepCmp">0 / 14</span>
-            <div class="speed-well">
-              <button class="speed-btn active" data-speed="1" type="button">1x</button>
-              <button class="speed-btn" data-speed="2" type="button">2x</button>
-            </div>
+      <div class="control-bar lg-capsule">
+        <div class="btn-row">
+          <button class="sc-btn active lfu-tone" data-mod="compare" data-sc="POLLUTION" type="button">全表扫描冲击 · LFU 胜</button>
+          <button class="sc-btn" data-mod="compare" data-sc="SCLEROSIS" type="button">历史频次僵死 · LRU 胜</button>
+        </div>
+        <div class="btn-row">
+          <button class="lg-btn-primary" id="btnCmpPlay" type="button">开始</button>
+          <button class="lg-btn" id="btnCmpPrev" type="button">上一步</button>
+          <button class="lg-btn" id="btnCmpNext" type="button">下一步</button>
+          <button class="lg-btn warn" id="btnCmpDiv" type="button">下个分歧点</button>
+          <button class="lg-btn" id="btnCmpReset" type="button">重置</button>
+          <span class="step-text" id="stepCmp">0 / 14</span>
+          <div class="speed-well">
+            <button class="speed-btn active" data-speed="1" type="button">1x</button>
+            <button class="speed-btn" data-speed="2" type="button">2x</button>
           </div>
         </div>
+      </div>
 
-        <div class="stream-card">
-          <div class="stream-meta">
-            <span id="cmpStreamHead">共享请求流</span>
-            <div class="phase-bar" id="phaseCmp"></div>
-          </div>
-          <div class="stream-rail" id="trackCmp"></div>
-        </div>
-
-        <div class="compare-grid">
-          <!-- 左：LRU（命中率、检验阶段、误杀数直接集成在头部） -->
-          <div class="engine-module lru-accent">
-            <div class="module-head">
-              <div class="module-title-group">
-                <span class="module-name">LRU</span>
-                <span class="status-chip idle" id="cmpStatusLru">待运行</span>
-              </div>
-              <div class="inline-metrics">
-                <span class="metric-pill rate-lru" id="cmpRateLru">0.0%</span>
-                <span class="metric-pill" id="cmpPhaseLru">检验 —</span>
-                <span class="metric-pill danger" id="cmpMistakeLru" style="display:none;">误杀 0</span>
-              </div>
+      <div class="lg-panel">
+        <div class="stage-inner">
+          <div class="stream-band">
+            <div class="stream-meta">
+              <span id="cmpStreamHead">共享请求流</span>
+              <div class="phase-bar" id="phaseCmp"></div>
             </div>
-
-            <div class="cause-line" id="cmpCauseLru">等待首条页面请求进入。</div>
-            <div class="frame-grid" id="slotsCmpLru"></div>
-            <div class="svg-well">
-              <svg id="svgCmpLru" viewBox="0 0 520 90" role="img" aria-label="对比视图 LRU 双向链表"></svg>
-            </div>
-            <div class="evict-row empty-hide" id="evictCmpLru"></div>
+            <div class="stream-rail" id="trackCmp"></div>
           </div>
 
-          <!-- 右：LFU（命中率、检验阶段、僵尸数直接集成在头部） -->
-          <div class="engine-module lfu-accent">
-            <div class="module-head">
-              <div class="module-title-group">
-                <span class="module-name">LFU</span>
-                <span class="status-chip idle" id="cmpStatusLfu">待运行</span>
+          <div class="compare-split">
+            <div class="engine-section">
+              <div class="engine-header">
+                <div class="engine-ident">
+                  <span class="engine-name lru">LRU</span>
+                  <span class="status-text" id="cmpStatusLru">就绪</span>
+                </div>
+                <div class="telemetry-ruler">
+                  <span><strong class="num-strong lru" id="cmpRateLru">0.0%</strong> <span id="cmpRatioLru">(0/0)</span></span>
+                  <span id="cmpPhaseLru">回访 —</span>
+                  <span class="alert-txt" id="cmpMistakeLru" style="display:none;">误杀 0</span>
+                </div>
               </div>
-              <div class="inline-metrics">
-                <span class="metric-pill rate-lfu" id="cmpRateLfu">0.0%</span>
-                <span class="metric-pill" id="cmpPhaseLfu">检验 —</span>
-                <span class="metric-pill zombie" id="cmpZombieLfu" style="display:none;">僵尸 0</span>
+
+              <div class="cause-caption" id="cmpCauseLru">按最近访问次序淘汰。</div>
+              <div class="frame-grid" id="slotsCmpLru"></div>
+              <div class="lg-well">
+                <svg id="svgCmpLru" viewBox="0 0 520 90" role="img" aria-label="对比视图 LRU 双向链表"></svg>
               </div>
+              <div class="evict-line empty-hide" id="evictCmpLru"></div>
             </div>
 
-            <div class="cause-line lfu" id="cmpCauseLfu">等待首条页面请求进入。</div>
-            <div class="frame-grid" id="slotsCmpLfu"></div>
-            <div class="svg-well">
-              <svg id="svgCmpLfu" viewBox="0 0 520 140" role="img" aria-label="对比视图 LFU 频次桶"></svg>
-            </div>
-            <div class="evict-row empty-hide" id="evictCmpLfu"></div>
-          </div>
-        </div>
+            <div class="engine-section">
+              <div class="engine-header">
+                <div class="engine-ident">
+                  <span class="engine-name lfu">LFU</span>
+                  <span class="status-text" id="cmpStatusLfu">就绪</span>
+                </div>
+                <div class="telemetry-ruler">
+                  <span><strong class="num-strong lfu" id="cmpRateLfu">0.0%</strong> <span id="cmpRatioLfu">(0/0)</span></span>
+                  <span id="cmpPhaseLfu">回访 —</span>
+                  <span class="zombie-txt" id="cmpZombieLfu" style="display:none;">僵尸 0</span>
+                </div>
+              </div>
 
-        <div class="chart-card">
-          <div class="chart-head">
-            <span class="chart-title">命中率演化曲线（蓝 LRU · 绿 LFU · 橙 分歧步）</span>
-            <span class="chart-readout" id="chartReadout">当前差值 0.0%</span>
+              <div class="cause-caption" id="cmpCauseLfu">按累计频次与最低桶 FIFO 淘汰。</div>
+              <div class="frame-grid" id="slotsCmpLfu"></div>
+              <div class="lg-well">
+                <svg id="svgCmpLfu" viewBox="0 0 520 140" role="img" aria-label="对比视图 LFU 频次桶"></svg>
+              </div>
+              <div class="evict-line empty-hide" id="evictCmpLfu"></div>
+            </div>
           </div>
-          <div class="svg-well">
-            <svg id="svgChart" viewBox="0 0 860 156" role="img" aria-label="LRU 与 LFU 命中率演化对比图"></svg>
+
+          <div class="chart-band">
+            <div class="chart-head">
+              <span class="chart-title">命中率演化曲线（蓝 LRU · 绿 LFU · 橙 分歧步）</span>
+              <span class="chart-readout" id="chartReadout">当前持平</span>
+            </div>
+            <div class="lg-well">
+              <svg id="svgChart" viewBox="0 0 860 154" role="img" aria-label="LRU 与 LFU 命中率演化对比图"></svg>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ========================================================
-         03-B: 算法对比 · 核心对照（一屏优劣总结）
+         算法对比 · 优劣对照
          ======================================================== -->
     <section class="view-panel" id="panelCmpSummary">
-      <div class="gemini-shell">
-        <div class="surface-card matrix-card">
-          <div class="intro-head" style="padding-bottom:12px;">
+      <div class="lg-panel">
+        <div class="matrix-wrap">
+          <div class="matrix-head">
             <div>
-              <h1 class="intro-title">LRU 与 LFU 优劣对照</h1>
-              <p class="intro-oneliner">两者分别只捕捉「时间」与「频次」单一维度，工业内核通过分代或时钟衰减取长补短。</p>
+              <h1 class="ed-title" style="font-size:26px;">LRU 与 LFU 优劣对照</h1>
+              <p class="ed-claim" style="margin-top:6px;">原生算法各自只覆盖时间或频次单维，工业内核以分代或时钟衰减取得平衡。</p>
             </div>
-            <button class="btn-accent" id="btnBackCmpDemo" type="button">返回同屏对比 →</button>
+            <button class="lg-btn-primary" id="btnBackCmpDemo" type="button">返回同屏对比 →</button>
           </div>
 
           <div style="overflow-x:auto;">
@@ -1463,7 +1508,7 @@
 
   <script>
     /* ==========================================================================
-       1. 统一衔接的 3 组精简剧本（每板块仅 2 个场景，默认永远进入第 1 个）
+       1. 统一衔接的 3 组精简剧本（每板块默认永远落位场景 1）
        ========================================================================== */
     const SCENARIOS = {
       NORMAL: {
@@ -1481,9 +1526,9 @@
         stream: ['H1', 'H2', 'H3', 'P4', 'H1', 'H2', 'H3', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3'],
         keyPhaseIndex: 2,
         phases: [
-          { label: '1. 建立热点', start: 0, end: 6, tone: 'normal' },
-          { label: '2. 全表扫描', start: 7, end: 10, tone: 'warn' },
-          { label: '3. 热点回访', start: 11, end: 13, tone: 'alert' }
+          { label: '建立热点', start: 0, end: 6, tone: 'normal' },
+          { label: '全表扫描', start: 7, end: 10, tone: 'warn' },
+          { label: '热点回访', start: 11, end: 13, tone: 'alert' }
         ],
         roleOf: (p) => p.startsWith('H') ? 'HOT' : (p.startsWith('S') ? 'SCAN' : 'NORMAL')
       },
@@ -1492,9 +1537,9 @@
         stream: ['G1', 'G2', 'G3', 'G1', 'G2', 'G3', 'G1', 'G2', 'G3', 'N1', 'N2', 'N3', 'N1', 'N2', 'N3', 'N1', 'N2', 'N3'],
         keyPhaseIndex: 2,
         phases: [
-          { label: '1. 早期爆发', start: 0, end: 8, tone: 'normal' },
-          { label: '2. 业务漂移', start: 9, end: 11, tone: 'warn' },
-          { label: '3. 新热点回访', start: 12, end: 17, tone: 'alert' }
+          { label: '早期爆发', start: 0, end: 8, tone: 'normal' },
+          { label: '业务漂移', start: 9, end: 11, tone: 'warn' },
+          { label: '新热点回访', start: 12, end: 17, tone: 'alert' }
         ],
         roleOf: (p) => p.startsWith('G') ? 'GHOST' : (p.startsWith('N') ? 'NEW' : 'NORMAL')
       }
@@ -1525,7 +1570,7 @@
     };
 
     const ROLE_CLS = { HOT: 'role-hot', SCAN: 'role-scan', GHOST: 'role-ghost', NEW: 'role-new', NORMAL: '' };
-    const STATUS_CN = { IDLE: '待运行', HIT: '命中', MISS: '冷加载', EVICT: '淘汰' };
+    const STATUS_CN = { IDLE: '就绪', HIT: '命中', MISS: '冷加载', EVICT: '淘汰置换' };
 
     /* ==========================================================================
        2. LRU & O(1) LFU 仿真引擎
@@ -1662,7 +1707,7 @@
     }
 
     /* ==========================================================================
-       3. 全局状态（默认首屏：01 LRU · 算法介绍；演示始终默认场景 1）
+       3. 状态管理
        ========================================================================== */
     const state = {
       module: 'lru',
@@ -1704,7 +1749,7 @@
     }
 
     /* ==========================================================================
-       4. Gemini 双主题系统 (modern-web-guidance: color-scheme + matchMedia)
+       4. 双主题切换（modern-web-guidance: color-scheme + matchMedia）
        ========================================================================== */
     const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -1756,24 +1801,23 @@
       const cs = getComputedStyle(document.documentElement);
       const v = (k, fb) => cs.getPropertyValue(k).trim() || fb;
       return {
-        blue: v('--accent-main', '#1A73E8'),
-        blueSoft: v('--accent-soft', '#EDF4FF'),
-        lfu: v('--lfu-main', '#137333'),
-        lfuSoft: v('--lfu-soft', '#E6F4EA'),
-        warn: v('--warn-main', '#B06000'),
-        warnSoft: v('--warn-soft', '#FEF7E0'),
-        danger: v('--danger-main', '#C5221F'),
-        dangerSoft: v('--danger-soft', '#FCE8E6'),
-        card: v('--surface-card', '#FFFFFF'),
-        border: v('--border-strong', '#C9CFD8'),
-        grid: v('--border-subtle', '#E3E5E8'),
-        text: v('--text-main', '#1F1F1F'),
-        muted: v('--text-muted', '#6E7275')
+        blue: v('--accent-main', '#1B64F2'),
+        blueSoft: v('--accent-soft', 'rgba(27,100,242,0.12)'),
+        lfu: v('--lfu-main', '#0E7A53'),
+        lfuSoft: v('--lfu-soft', 'rgba(14,122,83,0.12)'),
+        warn: v('--warn-main', '#B45309'),
+        warnSoft: v('--warn-soft', 'rgba(217,119,6,0.14)'),
+        danger: v('--danger-main', '#C81E3A'),
+        dangerSoft: v('--danger-soft', 'rgba(200,30,58,0.12)'),
+        card: v('--svg-card', 'rgba(255,255,255,0.82)'),
+        border: v('--lg-border-hair', 'rgba(20,32,54,0.12)'),
+        text: v('--text-main', '#131820'),
+        muted: v('--text-muted', '#68748A')
       };
     }
 
     /* ==========================================================================
-       5. SVG 拓扑与演化曲线
+       5. 出版级 SVG 拓扑与演化曲线
        ========================================================================== */
     function renderLruSvg(svgId, engine, lastEv, width) {
       const svg = document.getElementById(svgId);
@@ -1784,7 +1828,7 @@
       svg.setAttribute('viewBox', `0 0 ${width} ${H}`);
 
       if (pages.length === 0) {
-        svg.innerHTML = `<text x="${width / 2}" y="49" text-anchor="middle" font-size="12" fill="${c.muted}">MRU 头部 ⇄ 空链表 ⇄ LRU 尾部</text>`;
+        svg.innerHTML = `<text x="${width / 2}" y="49" text-anchor="middle" font-size="12" fill="${c.muted}">MRU 头 ⇄ 空链表 ⇄ LRU 尾</text>`;
         return;
       }
 
@@ -1803,10 +1847,8 @@
             <path d="M0,0.5 L5.5,3 L0,5.5 Z" fill="${c.blue}"/>
           </marker>
         </defs>
-        <rect x="8" y="${cy - 13}" width="62" height="26" rx="13" fill="${c.blueSoft}" stroke="${c.blue}" stroke-width="1"/>
-        <text x="39" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.blue}">MRU 头</text>
-        <rect x="${width - 72}" y="${cy - 13}" width="64" height="26" rx="13" fill="${c.dangerSoft}" stroke="${c.danger}" stroke-width="1"/>
-        <text x="${width - 40}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.danger}">LRU 尾</text>
+        <text x="38" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.blue}">MRU 头</text>
+        <text x="${width - 38}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${c.danger}">LRU 尾</text>
       `;
 
       pages.forEach((p, i) => {
@@ -1814,7 +1856,7 @@
         const isHead = i === 0 && lastEv && lastEv.page === p;
         const isTail = p === victim;
         out += `
-          <rect x="${x}" y="${cy - 16}" width="${nodeW}" height="32" rx="8" fill="${isHead ? c.blueSoft : (isTail ? c.dangerSoft : c.card)}" stroke="${isHead ? c.blue : (isTail ? c.danger : c.border)}" stroke-width="${isHead || isTail ? 1.8 : 1.2}" ${isTail ? 'stroke-dasharray="4 2"' : ''}/>
+          <rect x="${x}" y="${cy - 16}" width="${nodeW}" height="32" rx="9" fill="${isHead ? c.blueSoft : (isTail ? c.dangerSoft : c.card)}" stroke="${isHead ? c.blue : (isTail ? c.danger : c.border)}" stroke-width="${isHead || isTail ? 1.6 : 1}" ${isTail ? 'stroke-dasharray="4 2"' : ''}/>
           <text x="${x + nodeW / 2}" y="${cy + 5}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13.5" font-weight="800" fill="${isHead ? c.blue : (isTail ? c.danger : c.text)}">${p}</text>
         `;
         if (i < n - 1) {
@@ -1833,7 +1875,7 @@
         if (lastEv.status === 'HIT' && lastEv.fromIdx > 0) {
           const sx = startX + Math.min(lastEv.fromIdx, n - 1) * (nodeW + gap) + nodeW / 2;
           out += `
-            <path d="M${sx},${cy - 18} Q${(sx + hx) / 2},4 ${hx},${cy - 19}" fill="none" stroke="${c.blue}" stroke-width="1.6" stroke-dasharray="4 2" marker-end="url(#mruA_${svgId})"/>
+            <path d="M${sx},${cy - 18} Q${(sx + hx) / 2},4 ${hx},${cy - 19}" fill="none" stroke="${c.blue}" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#mruA_${svgId})"/>
             <text x="${(sx + hx) / 2}" y="13" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c.blue}">命中置顶</text>
           `;
         } else if (lastEv.status !== 'HIT') {
@@ -1877,17 +1919,16 @@
           `;
         }
         out += `
-          <rect x="83" y="${y}" width="${width - 92}" height="28" rx="8" fill="${sh.isMin ? c.lfuSoft : c.card}" stroke="${sh.isMin ? c.lfu : c.grid}" stroke-width="${sh.isMin ? 1.5 : 1}"/>
-          <rect x="88" y="${y + 3}" width="64" height="22" rx="6" fill="${c.card}" stroke="${sh.isMin ? c.lfu : c.border}"/>
-          <text x="120" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${sh.isMin ? c.lfu : c.text}">Freq=${sh.freq}</text>
+          <rect x="83" y="${y}" width="${width - 92}" height="28" rx="8" fill="${sh.isMin ? c.lfuSoft : c.card}" stroke="${sh.isMin ? c.lfu : c.border}" stroke-width="${sh.isMin ? 1.4 : 1}"/>
+          <text x="118" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${sh.isMin ? c.lfu : c.text}">Freq=${sh.freq}</text>
         `;
-        let cx = 164;
+        let cx = 160;
         sh.pages.forEach((p, idx) => {
           const isVic = sh.victimPage === p;
           const isAsc = lastEv && lastEv.page === p && lastEv.status === 'HIT';
           const cw = isVic ? 74 : 52;
           out += `
-            <rect x="${cx}" y="${y + 3}" width="${cw}" height="22" rx="6" fill="${isAsc ? c.lfuSoft : (isVic ? c.dangerSoft : c.card)}" stroke="${isAsc ? c.lfu : (isVic ? c.danger : c.border)}" stroke-width="${isAsc || isVic ? 1.6 : 1.1}" ${isVic ? 'stroke-dasharray="3 2"' : ''}/>
+            <rect x="${cx}" y="${y + 3}" width="${cw}" height="22" rx="6" fill="${isAsc ? c.lfuSoft : (isVic ? c.dangerSoft : c.card)}" stroke="${isAsc ? c.lfu : (isVic ? c.danger : c.border)}" stroke-width="${isAsc || isVic ? 1.5 : 1}" ${isVic ? 'stroke-dasharray="3 2"' : ''}/>
             <text x="${cx + cw / 2}" y="${cy + 4}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="${isAsc ? c.lfu : (isVic ? c.danger : c.text)}">${isVic ? p + '·最老' : p}</text>
           `;
           if (idx < sh.pages.length - 1) out += `<text x="${cx + cw + 8}" y="${cy + 4}" text-anchor="middle" font-size="11" fill="${c.muted}">→</text>`;
@@ -1902,7 +1943,7 @@
       const svg = document.getElementById('svgChart');
       if (!svg) return;
       const c = palette();
-      const W = 860, H = 156;
+      const W = 860, H = 154;
       const padL = 40, padR = 18, padT = 20, padB = 24;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const total = Math.max(1, state.stream.length);
@@ -1911,12 +1952,12 @@
 
       let out = `
         <defs>
-          <linearGradient id="gmLru" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c.blue}" stop-opacity="0.20"/>
+          <linearGradient id="lgGradLru" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.blue}" stop-opacity="0.22"/>
             <stop offset="100%" stop-color="${c.blue}" stop-opacity="0.01"/>
           </linearGradient>
-          <linearGradient id="gmLfu" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c.lfu}" stop-opacity="0.20"/>
+          <linearGradient id="lgGradLfu" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.lfu}" stop-opacity="0.22"/>
             <stop offset="100%" stop-color="${c.lfu}" stop-opacity="0.01"/>
           </linearGradient>
         </defs>
@@ -1928,12 +1969,12 @@
         const gap = plotW / Math.max(2, total - 1);
         const x1 = Math.max(padL, xFor(ph.start + 1) - gap * 0.35);
         const x2 = Math.min(W - padR, xFor(ph.end + 1) + gap * 0.35);
-        out += `<rect x="${x1.toFixed(1)}" y="${padT}" width="${Math.max(4, x2 - x1).toFixed(1)}" height="${plotH}" rx="4" fill="${ph.tone === 'alert' ? c.dangerSoft : c.warnSoft}" opacity="0.78"/>`;
+        out += `<rect x="${x1.toFixed(1)}" y="${padT}" width="${Math.max(4, x2 - x1).toFixed(1)}" height="${plotH}" rx="4" fill="${ph.tone === 'alert' ? c.dangerSoft : c.warnSoft}" opacity="0.72"/>`;
       });
 
       [0, 50, 100].forEach(val => {
         const y = yFor(val);
-        out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${c.grid}" stroke-width="1" stroke-dasharray="${val === 0 ? '' : '3 3'}"/>`;
+        out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${c.border}" stroke-width="1" stroke-dasharray="${val === 0 ? '' : '3 3'}"/>`;
         out += `<text x="${padL - 7}" y="${y + 4}" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="${c.muted}">${val}%</text>`;
       });
 
@@ -1948,12 +1989,11 @@
       done.forEach(r => {
         if (!r.isDiv) return;
         const x = xFor(r.step);
-        out += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="${c.warn}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.7"/>`;
+        out += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="${c.warn}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.72"/>`;
         if (!markedFirst) {
           markedFirst = true;
-          const bx = Math.min(W - padR - 42, Math.max(padL + 42, x));
-          out += `<rect x="${(bx - 38).toFixed(1)}" y="2" width="76" height="15" rx="7.5" fill="${c.warnSoft}" stroke="${c.warn}"/>
-                  <text x="${bx.toFixed(1)}" y="13" text-anchor="middle" font-size="9.5" font-weight="800" fill="${c.warn}">第${r.step}步分叉</text>`;
+          const bx = Math.min(W - padR - 40, Math.max(padL + 40, x));
+          out += `<text x="${bx.toFixed(1)}" y="13" text-anchor="middle" font-size="10" font-weight="800" fill="${c.warn}">第 ${r.step} 步分叉</text>`;
         }
       });
 
@@ -1962,8 +2002,8 @@
         const p1 = done.map(r => `${xFor(r.step).toFixed(1)},${yFor(r.lruRate).toFixed(1)}`);
         const p2 = done.map(r => `${xFor(r.step).toFixed(1)},${yFor(r.lfuRate).toFixed(1)}`);
         const fX = xFor(done[0].step).toFixed(1), lX = xFor(done[done.length - 1].step).toFixed(1);
-        out += `<polygon points="${fX},${bY} ${p1.join(' ')} ${lX},${bY}" fill="url(#gmLru)"/>`;
-        out += `<polygon points="${fX},${bY} ${p2.join(' ')} ${lX},${bY}" fill="url(#gmLfu)"/>`;
+        out += `<polygon points="${fX},${bY} ${p1.join(' ')} ${lX},${bY}" fill="url(#lgGradLru)"/>`;
+        out += `<polygon points="${fX},${bY} ${p2.join(' ')} ${lX},${bY}" fill="url(#lgGradLfu)"/>`;
         out += `<polyline fill="none" stroke="${c.blue}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${p1.join(' ')}"/>`;
         out += `<polyline fill="none" stroke="${c.lfu}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${p2.join(' ')}"/>`;
       }
@@ -2002,7 +2042,7 @@
     }
 
     /* ==========================================================================
-       6. DOM 渲染（所有有效信息紧凑内嵌在演示模块内）
+       6. DOM 渲染
        ========================================================================== */
     function renderPhases(id) {
       const el = document.getElementById(id);
@@ -2011,7 +2051,7 @@
       el.innerHTML = getScenario().phases.map(ph => {
         const on = state.stepIndex > 0 && cur >= ph.start && cur <= ph.end;
         const tone = ph.tone === 'warn' ? 'warn' : (ph.tone === 'alert' ? 'alert' : '');
-        return `<span class="phase-pill ${on ? 'on ' + tone : ''}">${ph.label}</span>`;
+        return `<span class="phase-item ${on ? 'on ' + tone : ''}">${ph.label}</span>`;
       }).join('');
     }
 
@@ -2097,10 +2137,10 @@
           else if (lastEv.status === 'EVICT') { void tile.offsetWidth; tile.classList.add('evict-on', 'anim-swap'); }
         }
 
-        let flag = '';
-        if (isVictim) flag = '<span class="f-flag victim">待淘汰</span>';
-        else if (isZombie) flag = '<span class="f-flag zombie">僵死锁槽</span>';
-        else if (!isLFU && engine.pages[0] === f.page) flag = '<span class="f-flag mru">MRU</span>';
+        let stateLabel = '';
+        if (isVictim) stateLabel = '<span class="f-state victim">待淘汰</span>';
+        else if (isZombie) stateLabel = '<span class="f-state zombie">僵死</span>';
+        else if (!isLFU && engine.pages[0] === f.page) stateLabel = '<span class="f-state mru">MRU</span>';
 
         const fv = isLFU ? f.freq : f.actualFreq;
         const scale = Math.min(1, Math.max(0.18, fv / maxF)).toFixed(2);
@@ -2110,7 +2150,7 @@
 
         tile.innerHTML = `
           <span class="f-idx">F${f.id}</span>
-          ${flag}
+          ${stateLabel}
           <div class="f-page ${ROLE_CLS[f.role] || ''}">${f.page}</div>
           <div class="f-meta"><span class="f-primary">${primary}</span><span class="f-sub ${subWarn ? 'warn' : ''}">${sub}</span></div>
           <div class="f-bar"><div class="f-bar-fill ${isZombie ? 'zombie' : (isLFU ? 'lfu' : '')}" style="transform:scaleX(${scale});"></div></div>
@@ -2118,7 +2158,7 @@
         if (isTarget && lastEv.status === 'EVICT' && lastEv.evicted) {
           const fl = document.createElement('span');
           fl.className = 'evict-float';
-          fl.textContent = `淘汰 ${lastEv.evicted}`;
+          fl.textContent = `−${lastEv.evicted}`;
           tile.appendChild(fl);
         }
       });
@@ -2135,38 +2175,39 @@
       el.classList.remove('empty-hide');
       el.innerHTML = `<span>已淘汰：</span>` + engine.evictedLog.map(item => {
         const cls = item.isMistake ? 'bad' : (item.isGood ? 'good' : '');
-        const tag = item.isMistake ? (item.role === 'NEW' ? ' 饥饿' : ` 误杀F=${item.freq}`) : (item.isGood ? ' 拦截' : '');
-        return `<span class="ev-pill ${cls}">${item.page}${tag}</span>`;
-      }).join('');
+        const tag = item.isMistake ? (item.role === 'NEW' ? '(饥饿)' : `(误杀F=${item.freq})`) : (item.isGood ? '(拦截)' : '');
+        return `<span class="ev-item ${cls}">${item.page}${tag}</span>`;
+      }).join('<span>·</span>');
     }
 
-    function buildCauseHtml(ev, isLFU) {
-      if (!ev) return '等待首条页面请求进入。';
+    function buildCauseHtml(ev, isLFU, markDiv) {
+      if (!ev) return isLFU ? '按累计频次与最低桶 FIFO 次序淘汰。' : '按最近访问次序淘汰最久未用页。';
+      const prefix = markDiv ? '<span class="div-lead">分歧 · </span>' : '';
       if (ev.status === 'HIT') {
         return isLFU
-          ? `<strong>命中 ${ev.page}</strong> · 频次 ${ev.oldFreq} → ${ev.newFreq}，跨桶升级。`
-          : `<strong>命中 ${ev.page}</strong> · 提至 MRU 头部（位次 #1）。`;
+          ? `${prefix}<strong>命中 ${ev.page}</strong>，频次 ${ev.oldFreq} → ${ev.newFreq} 跨桶升级。`
+          : `${prefix}<strong>命中 ${ev.page}</strong>，提至 MRU 头部（位次 #1）。`;
       }
       if (ev.status === 'MISS') {
         return isLFU
-          ? `<strong>冷加载 ${ev.page}</strong> · 填入空闲槽并挂入 Freq=1 桶。`
-          : `<strong>冷加载 ${ev.page}</strong> · 填入空闲槽并置入 MRU 头部。`;
+          ? `${prefix}<strong>冷加载 ${ev.page}</strong>，填入空闲槽并挂入 Freq=1 桶。`
+          : `${prefix}<strong>冷加载 ${ev.page}</strong>，填入空闲槽并置入 MRU 头部。`;
       }
       if (!isLFU) {
         return ev.evictedFreq >= 2
-          ? `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：位于 LRU 尾最久未用，忽视其 Freq=${ev.evictedFreq} 导致热页误杀。`
-          : `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：位于 LRU 尾最久未用。`;
+          ? `${prefix}<strong>淘汰 ${ev.evicted}，载入 ${ev.page}</strong> — 位于 LRU 尾最久未用，忽略其 Freq=${ev.evictedFreq} 误杀热页。`
+          : `${prefix}<strong>淘汰 ${ev.evicted}，载入 ${ev.page}</strong> — 位于 LRU 尾最久未用。`;
       }
       if (ev.evictedRole === 'NEW') {
-        return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：min_freq=1 桶首位，高频僵尸页锁槽致新活跃页饥饿。`;
+        return `${prefix}<strong>淘汰 ${ev.evicted}，载入 ${ev.page}</strong> — min_freq=1 桶首位，高频僵尸页锁槽致新页饥饿。`;
       }
       if (ev.evictedRole === 'SCAN') {
-        return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：冷扫描页锁死在 min_freq=1 桶内自替，核心热页完好。`;
+        return `${prefix}<strong>淘汰 ${ev.evicted}，载入 ${ev.page}</strong> — 冷扫描停留在 min_freq=1 桶内自替，核心热页完好。`;
       }
-      return `<strong>淘汰 ${ev.evicted} → 载入 ${ev.page}</strong> · 原因：锁定 min_freq=${ev.evictedFreq} 桶，按 FIFO 驱逐最早进入页。`;
+      return `${prefix}<strong>淘汰 ${ev.evicted}，载入 ${ev.page}</strong> — 锁定 min_freq=${ev.evictedFreq} 桶，按 FIFO 淘汰最早入桶页。`;
     }
 
-    function renderInlineMetrics() {
+    function renderTelemetry() {
       const tot = state.lru.hits + state.lru.misses;
       const rLru = state.lru.hitRateStr();
       const rLfu = state.lfu.hitRateStr();
@@ -2174,7 +2215,7 @@
 
       const setSt = (id, st) => {
         const el = document.getElementById(id);
-        el.className = `status-chip ${st.toLowerCase()}`;
+        el.className = `status-text ${st.toLowerCase()}`;
         el.textContent = STATUS_CN[st] || st;
       };
       setSt('statusLru', state.lru.status);
@@ -2184,49 +2225,48 @@
 
       document.getElementById('curPageLru').textContent = `当前页 ${curPage}`;
       document.getElementById('curPageLfu').textContent = `当前页 ${curPage}`;
-      document.getElementById('rateLru').textContent = `命中率 ${rLru}% (${state.lru.hits}/${tot})`;
-      document.getElementById('rateLfu').textContent = `命中率 ${rLfu}% (${state.lfu.hits}/${tot})`;
+      document.getElementById('rateLru').textContent = `${rLru}%`;
+      document.getElementById('ratioLru').textContent = `(${state.lru.hits}/${tot})`;
+      document.getElementById('rateLfu').textContent = `${rLfu}%`;
+      document.getElementById('ratioLfu').textContent = `(${state.lfu.hits}/${tot})`;
 
-      document.getElementById('cmpRateLru').textContent = `命中率 ${rLru}% (${state.lru.hits}/${tot})`;
-      document.getElementById('cmpRateLfu').textContent = `命中率 ${rLfu}% (${state.lfu.hits}/${tot})`;
+      document.getElementById('cmpRateLru').textContent = `${rLru}%`;
+      document.getElementById('cmpRatioLru').textContent = `(${state.lru.hits}/${tot})`;
+      document.getElementById('cmpRateLfu').textContent = `${rLfu}%`;
+      document.getElementById('cmpRatioLfu').textContent = `(${state.lfu.hits}/${tot})`;
       document.getElementById('cmpStreamHead').textContent = state.stepIndex > 0 ? `共享请求流 · 当前页 ${curPage}` : '共享请求流';
 
-      const c1 = buildCauseHtml(state.lastLru, false);
-      const c2 = buildCauseHtml(state.lastLfu, true);
-      document.getElementById('causeLru').innerHTML = c1;
-      document.getElementById('causeLfu').innerHTML = c2;
+      document.getElementById('causeLru').innerHTML = buildCauseHtml(state.lastLru, false, false);
+      document.getElementById('causeLfu').innerHTML = buildCauseHtml(state.lastLfu, true, false);
 
+      const isDiv = state.stepIndex > 0 && state.precomputed[state.stepIndex - 1].isDiv;
       const cmpCLru = document.getElementById('cmpCauseLru');
       const cmpCLfu = document.getElementById('cmpCauseLfu');
-      const isDiv = state.stepIndex > 0 && state.precomputed[state.stepIndex - 1].isDiv;
-      cmpCLru.className = `cause-line ${isDiv ? 'divergent' : ''}`;
-      cmpCLfu.className = `cause-line lfu ${isDiv ? 'divergent' : ''}`;
-      cmpCLru.innerHTML = c1;
-      cmpCLfu.innerHTML = c2;
+      cmpCLru.className = `cause-caption ${isDiv ? 'divergent' : ''}`;
+      cmpCLfu.className = `cause-caption ${isDiv ? 'divergent' : ''}`;
+      cmpCLru.innerHTML = buildCauseHtml(state.lastLru, false, isDiv);
+      cmpCLfu.innerHTML = buildCauseHtml(state.lastLfu, true, isDiv);
 
-      // 关键检验阶段与盲区计数直接集成进左右模块头部
       const sc = getScenario();
       const kp = sc.phases[sc.keyPhaseIndex];
       const doneKp = state.precomputed.slice(kp.start, Math.min(state.stepIndex, kp.end + 1));
-      const pLruEl = document.getElementById('cmpPhaseLru');
-      const pLfuEl = document.getElementById('cmpPhaseLfu');
       if (doneKp.length > 0) {
         const h1 = Math.round(doneKp.filter(x => x.lru.status === 'HIT').length / doneKp.length * 100);
         const h2 = Math.round(doneKp.filter(x => x.lfu.status === 'HIT').length / doneKp.length * 100);
-        pLruEl.textContent = `回访 ${h1}%`;
-        pLfuEl.textContent = `回访 ${h2}%`;
+        document.getElementById('cmpPhaseLru').textContent = `回访 ${h1}%`;
+        document.getElementById('cmpPhaseLfu').textContent = `回访 ${h2}%`;
       } else {
-        pLruEl.textContent = '回访 —';
-        pLfuEl.textContent = '回访 —';
+        document.getElementById('cmpPhaseLru').textContent = '回访 —';
+        document.getElementById('cmpPhaseLfu').textContent = '回访 —';
       }
 
       const misEl = document.getElementById('cmpMistakeLru');
-      misEl.style.display = state.lru.hotMistakes > 0 ? 'inline-flex' : 'none';
+      misEl.style.display = state.lru.hotMistakes > 0 ? 'inline' : 'none';
       misEl.textContent = `误杀 ${state.lru.hotMistakes}`;
 
       const zCount = state.lfu.zombieCount(state.stepIndex);
       const zomEl = document.getElementById('cmpZombieLfu');
-      zomEl.style.display = zCount > 0 ? 'inline-flex' : 'none';
+      zomEl.style.display = zCount > 0 ? 'inline' : 'none';
       zomEl.textContent = `僵尸 ${zCount}`;
 
       const diff = state.lru.hitRateNum() - state.lfu.hitRateNum();
@@ -2248,13 +2288,13 @@
       const st = `${state.stepIndex} / ${state.stream.length}`;
       ['stepLru', 'stepLfu', 'stepCmp'].forEach(id => { document.getElementById(id).textContent = st; });
 
-      renderInlineMetrics();
+      renderTelemetry();
       renderSvgs();
       syncPlayBtns();
     }
 
     /* ==========================================================================
-       7. 播控与分页路由（每次进入任意演示板块严格默认第 1 个场景）
+       7. 播控与路由
        ========================================================================== */
     function resetSim() {
       state.lru = new LRUEngine(state.cap);
@@ -2336,7 +2376,7 @@
     function applyScenario(scId) {
       state.scenarioId = scId;
       state.stream = [...SCENARIOS[scId].stream];
-      document.querySelectorAll('.sc-pill').forEach(btn => {
+      document.querySelectorAll('.sc-btn').forEach(btn => {
         const on = btn.getAttribute('data-mod') === state.module && btn.getAttribute('data-sc') === scId;
         btn.classList.toggle('active', on);
         const lfuTone = state.module === 'lfu' || (state.module === 'compare' && scId === 'POLLUTION');
@@ -2352,14 +2392,12 @@
       state.subtab = sub || cfg.subtabs[0].id;
       pause();
 
-      // 更新一级主板块高亮
-      document.querySelectorAll('.nav-pill').forEach(p => {
+      document.querySelectorAll('.nav-btn').forEach(p => {
         const on = p.getAttribute('data-mod') === mod;
         p.classList.toggle('active', on);
         p.setAttribute('aria-selected', on ? 'true' : 'false');
       });
 
-      // 更新二级分页胶囊标签与高亮
       const b1 = document.getElementById('subBtn1');
       const b2 = document.getElementById('subBtn2');
       b1.textContent = cfg.subtabs[0].label;
@@ -2367,12 +2405,10 @@
       b1.classList.toggle('active', state.subtab === cfg.subtabs[0].id);
       b2.classList.toggle('active', state.subtab === cfg.subtabs[1].id);
 
-      // 显隐面板
       document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
       const activeSub = cfg.subtabs.find(s => s.id === state.subtab) || cfg.subtabs[0];
       document.getElementById(activeSub.panel).classList.add('active');
 
-      // 铁律：进入任意模块均严格默认选中其第 1 个演示场景
       applyScenario(cfg.defaultSc);
     }
 
@@ -2392,7 +2428,7 @@
         applyTheme(resolvedTheme() === 'dark' ? 'light' : 'dark');
       });
 
-      document.querySelectorAll('.sc-pill').forEach(btn => {
+      document.querySelectorAll('.sc-btn').forEach(btn => {
         btn.addEventListener('click', () => applyScenario(btn.getAttribute('data-sc')));
       });
 
